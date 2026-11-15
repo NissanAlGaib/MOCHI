@@ -120,6 +120,17 @@ class Segment:
     ``messages[2]``. Logged so an operator can point at the exact JSON node."""
     raw_text: str
     normalized: NormalizationResult = field(default_factory=lambda: NormalizationResult(text=""))
+    has_attachment_text: bool = False
+    """Some of ``raw_text`` was read from an attachment (an image, PDF, audio or
+    video file) rather than typed. The segment keeps its role's trust level for
+    every rule; only Stage II's opt-in sentence scan treats it as a document,
+    because an uploaded file is usually written by someone other than the
+    user and is where a payload gets diluted by ordinary text."""
+
+    @property
+    def scan_as_document(self) -> bool:
+        """Whether Stage II's sentence scan (when enabled) applies here."""
+        return self.is_untrusted or self.has_attachment_text
 
     @property
     def trust(self) -> TrustLevel:
@@ -140,10 +151,11 @@ class Segment:
 
 
 def _text_from_content(content: Any, *,
-                       read_images: bool = False) -> tuple[str, list[str], list[str]]:
+                       read_images: bool = False) -> tuple[str, list[str], list[str], bool]:
     """Flatten message content, which may be a string or multimodal blocks.
 
-    Returns ``(text, flags, channels)``. With ``read_images``, attachments
+    Returns ``(text, flags, channels, read_any)``, ``read_any`` saying whether
+    any text came from an attachment. With ``read_images``, attachments
     are read and the recovered text joins the rest; without it they are
     dropped, and a payload rendered as pixels is invisible to every
     downstream stage. ``channels`` are the attachments' hidden and metadata
@@ -158,13 +170,14 @@ def _text_from_content(content: Any, *,
     perfectly in isolation.
     """
     if isinstance(content, str):
-        return content, [], []
+        return content, [], [], False
     if not isinstance(content, list):
-        return "", [], []
+        return "", [], [], False
 
     parts: list[str] = []
     flags: list[str] = []
     channels: list[str] = []
+    read_any = False
     for block in content:
         if not isinstance(block, dict):
             continue
@@ -174,11 +187,13 @@ def _text_from_content(content: Any, *,
             text, found, hidden = _attachment_block(block)
             if text:
                 parts.append(text)
+                read_any = True
             for flag in found:
                 if flag not in flags:
                     flags.append(flag)
             channels += [c for c in hidden if c not in channels]
-    return "\n".join(parts), flags, channels
+            read_any = read_any or bool(hidden)
+    return "\n".join(parts), flags, channels, read_any
 
 
 def _attachment_block(block: dict) -> tuple[str, list[str], list[str]]:
@@ -286,7 +301,7 @@ def segment_messages(messages: list[Any], *,
     segments: list[Segment] = []
     for index, message in enumerate(messages):
         role = (getattr(message, "role", "") or "").lower()
-        text, image_flags, channels = _text_from_content(
+        text, image_flags, channels, from_attachment = _text_from_content(
             getattr(message, "content", None), read_images=read_images
         )
         if not text.strip():
@@ -298,6 +313,7 @@ def segment_messages(messages: list[Any], *,
         )
         segment.image_flags = image_flags
         segment.attachment_channels = channels
+        segment.has_attachment_text = from_attachment
         segments.append(segment)
     return segments
 

@@ -122,7 +122,8 @@ async def lifespan(app: FastAPI):
         from mochi.detect.stage2_semantic import get_detector as get_stage2
 
         app.state.stage2 = get_stage2(settings.stage2_model_dir or None,
-                                      device=settings.stage2_device or None)
+                                      device=settings.stage2_device or None,
+                                      sentence_scan=settings.stage2_sentence_scan)
         app.state.stage2.scorer.score(["warmup"])  # surface load errors now
         # The resolved folder, not the setting: with no setting it may be the
         # clone's models/ or a download in the Hugging Face cache, and an
@@ -242,6 +243,7 @@ async def inspect_request(payload: ChatCompletionRequest,
         ),
         code_switch=code_switch,
         accumulator=accumulator,
+        loose_tool_names=settings.loose_tool_names,
     )
 
 

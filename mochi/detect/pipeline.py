@@ -207,7 +207,8 @@ def inspect(request, record: TelemetryRecord, *,
             enable_tagalog_translation: bool = False,
             code_switch: CodeSwitchTranslator | None = None,
             read_images: bool = False,
-            accumulator: RiskAccumulator | None = None) -> InspectionResult:
+            accumulator: RiskAccumulator | None = None,
+            loose_tool_names: bool = False) -> InspectionResult:
     """Segment, preprocess, and run the detection cascade.
 
     Stage II is opt-in and requires a detector instance. It is off by default so
@@ -265,6 +266,7 @@ def inspect(request, record: TelemetryRecord, *,
                         block_severity=block_severity,
                         untrusted=segment.is_untrusted,
                         tool_names=tools,
+                        loose_tool_names=loose_tool_names,
                     ),
                 )
                 for segment in segments
@@ -282,7 +284,8 @@ def inspect(request, record: TelemetryRecord, *,
             and not result.stage1_blocked_outside_trusted):
         with stage_timer(record.latency, "stage_2"):
             result.stage2 = [
-                (segment, stage2.scan(segment.scannable)) for segment in segments
+                (segment, stage2.scan(segment.scannable, untrusted=segment.scan_as_document))
+                for segment in segments
             ]
 
     # --- session risk (Phase 7) ---

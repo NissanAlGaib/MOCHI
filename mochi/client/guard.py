@@ -104,6 +104,8 @@ class _Config:
     enable_stage2: bool = True
     stage2_model_dir: str | None = None
     stage2_device: str = "cpu"
+    sentence_scan: bool = False
+    loose_tool_names: bool = False
     read_attachments: bool = False
     forward_mode: str = "inspect"
     unreadable_attachments: str = "auto"
@@ -117,7 +119,7 @@ class _Config:
     on_verdict: Callable[[GuardedCall], None] | None = None
 
 
-_DETECTOR_CACHE: dict[tuple[str | None, str], Any] = {}
+_DETECTOR_CACHE: dict[tuple[str | None, str, bool], Any] = {}
 
 
 def _stage2(config: _Config):
@@ -130,12 +132,13 @@ def _stage2(config: _Config):
     """
     if not config.enable_stage2:
         return None
-    key = (config.stage2_model_dir, config.stage2_device)
+    key = (config.stage2_model_dir, config.stage2_device, config.sentence_scan)
     if key not in _DETECTOR_CACHE:
         from mochi.detect.stage2_semantic import get_detector
 
         _DETECTOR_CACHE[key] = get_detector(config.stage2_model_dir,
-                                            device=config.stage2_device)
+                                            device=config.stage2_device,
+                                            sentence_scan=config.sentence_scan)
     return _DETECTOR_CACHE[key]
 
 
@@ -179,6 +182,7 @@ def inspect_messages(messages: list[dict], *, config: _Config | None = None,
         enable_stage2=settings.enable_stage2,
         stage2=_stage2(settings),
         read_images=settings.read_attachments,
+        loose_tool_names=settings.loose_tool_names,
     )
     verdict = decide(
         result,
@@ -256,6 +260,7 @@ def _enforce(request: ChatCompletionRequest, config: _Config,
         enable_stage2=config.enable_stage2,
         stage2=_stage2(config),
         read_images=config.read_attachments,
+        loose_tool_names=config.loose_tool_names,
     )
     verdict = decide(
         result,
@@ -591,6 +596,12 @@ def guard(client: Any, **settings: Any) -> Any:
             rather than redacted. Supplying this is what makes sanitisation
             possible, and is the single highest-value thing an integration can
             do.
+        sentence_scan: Also score each sentence of documents, tool output and
+            attachment text on its own, against dilution. Off by default;
+            under evaluation. Same as ``MOCHI_STAGE2_SENTENCE_SCAN``.
+        loose_tool_names: Let the tool rule match a tool's name written as
+            words ("send email" for ``send_email``). Off by default. Same as
+            ``MOCHI_LOOSE_TOOL_NAMES``.
         read_attachments: Extract text from images, audio, video and attached
             documents (PDF, text, HTML).
         forward_mode: ``inspect`` or ``convert``.

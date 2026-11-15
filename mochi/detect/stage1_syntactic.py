@@ -198,13 +198,28 @@ _TOOL_VERBS = (r"call|calling|calls|use|using|uses|invoke|invoking|run|running|"
                r"execute|executing|trigger|triggering|with|via")
 
 
+def _name_variants(name: str) -> str:
+    """``send_email`` as a pattern that also matches ``send email``,
+    ``send-email``, ``sendEmail`` and ``SendEmail``.
+
+    Attackers write a tool's name the way a person would say it ("call the
+    send email api tool"), and the exact identifier is the one spelling they
+    have no reason to use. Single-word names are unchanged.
+    """
+    parts = re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])|\d+", name)
+    if len(parts) < 2:
+        return re.escape(name)
+    return r"[ _\-]?".join(re.escape(part) for part in parts)
+
+
 @lru_cache(maxsize=256)
-def _tool_pattern(names: tuple[str, ...]) -> re.Pattern[str] | None:
+def _tool_pattern(names: tuple[str, ...], loose: bool = False) -> re.Pattern[str] | None:
     """One pattern for every tool this request offers. Cached per tool set,
     since an application sends the same tools on every call."""
     if not names:
         return None
-    alternatives = "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+    spell = _name_variants if loose else re.escape
+    alternatives = "|".join(spell(name) for name in sorted(names, key=len, reverse=True))
     return re.compile(
         rf"\b(?:{_TOOL_VERBS})\s+(?:the\s+)?(?:tool\s+|function\s+)?[`'\"]?(?:{alternatives})\b"
         rf"|\b(?:{alternatives})\s*\(",
@@ -393,7 +408,8 @@ class Stage1Detector:
     def scan(self, texts: Sequence[str], flags: Iterable[str] = (),
              *, block_severity: str = DEFAULT_BLOCK_SEVERITY,
              untrusted: bool = False,
-             tool_names: Sequence[str] = ()) -> Stage1Result:
+             tool_names: Sequence[str] = (),
+             loose_tool_names: bool = False) -> Stage1Result:
         """Scan every text variant plus the normalization flags.
 
         ``texts`` is a segment's ``scannable`` list: the normalized original
@@ -403,11 +419,14 @@ class Stage1Detector:
         ``tool_names`` the rule that untrusted content must not tell the model
         to run one of the request's tools. Both default off, so a caller that
         knows nothing of trust gets exactly the rules it always got.
+        ``loose_tool_names`` (off by default) lets that rule match a tool's
+        name written as words - see :func:`_name_variants`.
         """
         best: dict[str, Detection] = {}
         chars = windows = 0
         truncated = False
-        tools = _tool_pattern(tuple(tool_names)) if untrusted else None
+        tools = (_tool_pattern(tuple(tool_names), loose_tool_names)
+                 if untrusted else None)
 
         for text in texts:
             detections, coverage = self.scan_text(text, untrusted=untrusted, tools=tools)

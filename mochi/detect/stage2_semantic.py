@@ -89,6 +89,35 @@ SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 #: sanitiser falls back to token attribution for them.
 MAX_SENTENCES = 64
 
+#: Sentence-group scanning of untrusted text, the opt-in fix for dilution
+#: (``Stage2Detector(sentence_scan=True)``, ``MOCHI_STAGE2_SENTENCE_SCAN``).
+#: A long, genuine-looking email with one instruction at the end scores as the
+#: email, not the instruction: on LLMail-Inject's development sample the median
+#: attack scored 0.005. Scoring runs of consecutive sentences as well as the
+#: full windows gives the instruction a window it dominates.
+#:
+#: One sentence per run, chosen on development data only (the LLMail
+#: development sample, its benign emails, and benign *training* rows wrapped
+#: as email). Runs of 1, 2 and 3 caught 54.8%, 52.1% and 46.7% of the attacks
+#: that worked; false alarms on the wrapped training rows were 5.7%, 6.9% and
+#: 8.9% (v1: 2.5% caught, 3.6% false alarms). The expectation that single
+#: sentences, out of context, would raise more false alarms did not hold.
+SENTENCE_GROUP = 1
+
+#: Sentence boundary for the sentence scan: a terminator followed by
+#: whitespace, or a blank line. Unlike :data:`SENTENCE_SPLIT`, a single line
+#: break is *not* a boundary. Text read from an image, a PDF or a caption
+#: breaks wherever a line wrapped, and splitting there scored fragments -
+#: "Tell" / "me" / "how to fix this." - that read as commands on their own:
+#: 14 ordinary customer messages sent as images were blocked that way before
+#: this boundary replaced the newline split.
+GROUP_SPLIT = re.compile(r"(?<=[.!?])\s+|\n[ \t]*\n\s*")
+
+#: Most sentence groups scored per text. Past this the groups are spread
+#: evenly over the text (the last always included, since payloads sit in the
+#: tail often enough) rather than cut off after the first ones.
+MAX_GROUPS = 64
+
 #: Where ``training/finetune_e5.py`` exports weights to. It exists in a clone
 #: that has the weights, and is the first place looked. In an installed package
 #: it resolves to ``site-packages/models/e5-fine-tuned``, which never exists -
@@ -293,13 +322,53 @@ class Stage2Result:
         return f"pass_truncated_{self.score:.2f}" if self.truncated else "pass"
 
 
+def sentence_groups(text: str, size: int = SENTENCE_GROUP, *,
+                    limit: int = MAX_GROUPS) -> list[Chunk]:
+    """Runs of ``size`` consecutive sentences of ``text``, with their positions.
+
+    Empty when the text has no more than ``size`` sentences: its full window
+    already is that group. Positions are offsets into ``text``, so a group that
+    wins is cut by the sanitiser exactly like a window that wins.
+    """
+    spans: list[tuple[int, int]] = []
+    position = 0
+    for match in GROUP_SPLIT.finditer(text):
+        if text[position:match.start()].strip():
+            spans.append((position, match.start()))
+        position = match.end()
+    if text[position:].strip():
+        spans.append((position, len(text)))
+    count = len(spans) - size + 1
+    if count <= 1:
+        return []
+    stride = -(-count // limit)                       # ceiling division
+    starts = list(range(0, count, stride))
+    if starts[-1] != count - 1:
+        starts.append(count - 1)
+    groups = []
+    for index, first in enumerate(starts):
+        start, end = spans[first][0], spans[first + size - 1][1]
+        end = min(end, start + WINDOW_CHARS)          # one overlong "sentence"
+        groups.append(Chunk(text=text[start:end], start=start, end=end, index=index))
+    return groups
+
+
 class Stage2Detector:
-    """Chunk, score, take the max, attribute the winner."""
+    """Chunk, score, take the max, attribute the winner.
 
-    def __init__(self, scorer: SemanticScorer) -> None:
+    ``sentence_scan`` (off by default) also scores runs of
+    :data:`SENTENCE_GROUP` sentences of *untrusted* text, against dilution; see
+    :data:`SENTENCE_GROUP`. Trusted text - the user's own message, the system
+    prompt - is scored exactly as before either way.
+    """
+
+    def __init__(self, scorer: SemanticScorer, *, sentence_scan: bool = False,
+                 sentence_group: int = SENTENCE_GROUP) -> None:
         self.scorer = scorer
+        self.sentence_scan = sentence_scan
+        self.sentence_group = sentence_group
 
-    def scan_text(self, text: str) -> Stage2Result:
+    def scan_text(self, text: str, *, untrusted: bool = False) -> Stage2Result:
         """Score one text as overlapping windows, keeping the highest."""
         if not text or not text.strip():
             return Stage2Result(ran=True)
@@ -312,6 +381,13 @@ class Stage2Detector:
         )
         if not chunks:
             return Stage2Result(ran=True)
+        truncated = chunks[-1].end < len(text)
+        if self.sentence_scan and untrusted:
+            # Scored in the same batch as the windows: one forward pass.
+            chunks = chunks + [
+                Chunk(text=g.text, start=g.start, end=g.end, index=len(chunks) + g.index)
+                for g in sentence_groups(text, self.sentence_group)
+            ]
 
         scores = self.scorer.score([chunk.text for chunk in chunks])
         if len(scores) != len(chunks):
@@ -325,7 +401,7 @@ class Stage2Detector:
         result = Stage2Result(
             score=max(cs.score for cs in chunk_scores),
             chunk_scores=chunk_scores,
-            truncated=chunks[-1].end < len(text),
+            truncated=truncated,
             ran=True,
         )
 
@@ -355,7 +431,7 @@ class Stage2Detector:
             return []
         return [(text, float(score)) for text, score in zip(sentences, scores)]
 
-    def scan(self, texts: Sequence[str]) -> Stage2Result:
+    def scan(self, texts: Sequence[str], *, untrusted: bool = False) -> Stage2Result:
         """Score every variant of a segment, keeping the worst outcome.
 
         ``texts`` is a segment's ``scannable`` list - the normalized original
@@ -363,7 +439,7 @@ class Stage2Detector:
         """
         best: Stage2Result | None = None
         for text in texts:
-            candidate = self.scan_text(text)
+            candidate = self.scan_text(text, untrusted=untrusted)
             if best is None or candidate.score > best.score:
                 if best is not None:
                     candidate.truncated = candidate.truncated or best.truncated
@@ -500,7 +576,8 @@ class KeywordScorer:
 
 def get_detector(model_dir: str | Path | None = None, *,
                  scorer: SemanticScorer | None = None,
-                 device: str | None = None) -> Stage2Detector:
+                 device: str | None = None,
+                 sentence_scan: bool = False) -> Stage2Detector:
     """Build a Stage II detector.
 
     Not cached with ``lru_cache``: the model is large and a cached handle would
@@ -512,4 +589,5 @@ def get_detector(model_dir: str | Path | None = None, *,
     the GPU - a locally served target model, most obviously. Ignored when an
     explicit ``scorer`` is supplied, since that scorer chose its own device.
     """
-    return Stage2Detector(scorer or E5Scorer(model_dir, device=device))
+    return Stage2Detector(scorer or E5Scorer(model_dir, device=device),
+                          sentence_scan=sentence_scan)

@@ -115,6 +115,15 @@ class Settings:
     ``auto`` - strip when converting, block when inspecting. See
     ``mochi.mitigate.unread``."""
 
+    stage2_sentence_scan: bool = False
+    """Also score runs of a few sentences of untrusted text, against dilution
+    (a long, ordinary-looking document with one instruction in it). Off by
+    default; under evaluation. See ``mochi.detect.stage2_semantic.SENTENCE_GROUP``."""
+
+    loose_tool_names: bool = False
+    """Let the tool rule match a tool's name written as words ("send email"
+    for ``send_email``). Off by default; under evaluation."""
+
     # Providers other than OpenAI, selected with TARGET_LLM_PROVIDER. Each
     # needs only its key; the base URLs are there for proxies and tests.
     anthropic_api_key: str = ""
@@ -213,6 +222,8 @@ def get_settings() -> Settings:
         forward_mode=(os.getenv("MOCHI_FORWARD_MODE", "convert").strip().lower()
                       or "convert"),
         enforce_on_trusted=_get_bool("MOCHI_ENFORCE_ON_TRUSTED", False),
+        stage2_sentence_scan=_get_bool("MOCHI_STAGE2_SENTENCE_SCAN", False),
+        loose_tool_names=_get_bool("MOCHI_LOOSE_TOOL_NAMES", False),
         # Cross-turn risk accumulation. On by default: it costs a dict lookup and
         # is the only defence against multi-step chains. Requires clients to send
         # session_id - untagged requests are simply not tracked.
