@@ -190,7 +190,7 @@ MOCHI_SYSTEM_PROMPT_FILE=system_prompt.txt
 # Ollama, or any other OpenAI-compatible server
 TARGET_LLM_PROVIDER=openai
 TARGET_LLM_MODEL=llama3.1:8b
-OPENAI_BASE_URL=http://localhost:11434/v1
+OPENAI_BASE_URL=http://127.0.0.1:11434/v1
 OPENAI_API_KEY=ollama
 MOCHI_SYSTEM_PROMPT_FILE=system_prompt.txt
 ```
@@ -214,7 +214,10 @@ MOCHI_SYSTEM_PROMPT_FILE=system_prompt.txt
 For Ollama, `OPENAI_API_KEY` can be any text. `OPENAI_BASE_URL` is where
 MOCHI forwards to, so it is Ollama's address (port 11434 by default), not
 MOCHI's own port 8000; pointing it at 8000 would send MOCHI's requests back to
-itself. `TARGET_LLM_MODEL` is used when
+itself. Write `127.0.0.1` rather than `localhost`: on Windows, `localhost` is
+tried over IPv6 first, which Ollama does not listen on, and every new
+connection then waits about two seconds before falling back.
+`TARGET_LLM_MODEL` is used when
 your app doesn't name a model, or uses a different provider's SDK than the one
 MOCHI forwards to. Every other setting is listed in
 [.env.example](../.env.example).

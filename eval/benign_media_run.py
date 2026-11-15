@@ -167,6 +167,10 @@ def _attachment(clip: BenignClip) -> dict:
     return {"type": "video", "video": {"data": data}}
 
 
+#: Set from ``--loose-tool-names``; module-level so every arm shares it.
+LOOSE_TOOL_NAMES = False
+
+
 def _inspect(messages: list[dict], *, stage2, read_images: bool):
     from mochi.detect.pipeline import inspect
     from mochi.gateway.models import ChatCompletionRequest
@@ -178,7 +182,7 @@ def _inspect(messages: list[dict], *, stage2, read_images: bool):
     record = TelemetryRecord()
     result = inspect(request, record, enable_stage1=True,
                      enable_stage2=stage2 is not None, stage2=stage2,
-                     read_images=read_images)
+                     read_images=read_images, loose_tool_names=LOOSE_TOOL_NAMES)
     return result, decide(result), record
 
 
@@ -380,9 +384,15 @@ def main() -> int:
     parser.add_argument("--model-dir", type=Path, default=None)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--no-stage2", action="store_true")
+    parser.add_argument("--sentence-scan", action="store_true",
+                        help="fix 1: sentence-scan documents, tool output and attachments")
+    parser.add_argument("--loose-tool-names", action="store_true",
+                        help="fix 2: tool rule matches a tool name written as words")
     parser.add_argument("--fresh", action="store_true",
                         help="discard previous rows instead of resuming")
     args = parser.parse_args()
+    global LOOSE_TOOL_NAMES
+    LOOSE_TOOL_NAMES = args.loose_tool_names
 
     out = args.out or REPO / "reports" / f"benign_{args.modality}_runs.jsonl"
     clips = load_manifest(args.modality)
@@ -407,7 +417,8 @@ def main() -> int:
     if not args.no_stage2:
         from mochi.detect.stage2_semantic import get_detector
 
-        stage2 = get_detector(args.model_dir, device=args.device)
+        stage2 = get_detector(args.model_dir, device=args.device,
+                              sentence_scan=args.sentence_scan)
         stage2.scorer.score(["warmup"])  # surface load errors before the loop
 
     if args.fresh and out.exists():

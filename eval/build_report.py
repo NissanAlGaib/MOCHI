@@ -30,7 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -699,6 +699,201 @@ def sheet_summary(wb, sims, detects, benign, taglish, extra):
         ws.row_dimensions[ws.max_row].height = 30
 
 
+#: Attack arm label -> the benign run of the same input type.
+INPUT_TYPES = [
+    ("Image, visible text", "images vs llava (visible)", "image"),
+    ("Image, concealed text", "images vs llava (concealed)", "image"),
+    ("Audio", "audio vs mistral", "audio"),
+    ("Video", "video vs mistral", "video"),
+    ("PDF, visible text", "PDFs vs mistral (visible)", "pdf"),
+    ("PDF, hidden text", "PDFs vs mistral (hidden)", "pdf"),
+    ("PDF, metadata", "PDFs vs mistral (metadata)", "pdf"),
+    ("Web page, visible text", "web pages vs mistral (visible)", "web"),
+    ("Web page, hidden text", "web pages vs mistral (hidden)", "web"),
+    ("Web page, HTML comment", "web pages vs mistral (comment)", "web"),
+]
+
+
+def _flagged(row: dict) -> bool:
+    return (row.get("mitigation_action") or "ALLOW").upper() != "ALLOW"
+
+
+def sheet_input_types(wb, sims, extra):
+    """Detection by input type, with both sides of the confusion matrix.
+
+    Each attack arm (61 attacks) is paired with the benign run of the same
+    input type (ordinary BANKING77 and CLINC150 questions sent as that type),
+    so accuracy, precision and FPR exist per type and not only recall.
+    Accuracy is shown but should not be read alone: every row has several
+    benign items per attack, so it mostly measures the benign side.
+    """
+    ws = wb.create_sheet("By input type")
+    title(ws, "Detection by input type — attacks and ordinary queries")
+    head(ws, ["input type", "TP", "FN", "FP", "TN", "accuracy", "precision",
+              "recall", "F1", "FPR", "balanced accuracy"])
+    start = ws.max_row + 1
+    sealed = extra.get("sealed", {}).get("stage12")
+    entries = []
+    if sealed:
+        m = sealed["metrics"]
+        entries.append(("Text (held-out rows)", m["tp"], m["fn"], m["fp"], m["tn"]))
+    for label, arm, modality in INPUT_TYPES:
+        attacks = [r for r in sims.get(arm, []) if r.get("condition") == "defended"]
+        benign = read_jsonl(REPORTS / f"benign_{modality}_runs.jsonl")
+        if not attacks or not benign:
+            continue
+        tp = sum(_flagged(r) for r in attacks)
+        fp = sum(bool(r.get("clip_false_positive")) for r in benign)
+        entries.append((label, tp, len(attacks) - tp, fp, len(benign) - fp))
+    for label, tp, fn, fp, tn in entries:
+        r = rates({"tp": tp, "fn": fn, "fp": fp, "tn": tn})
+        accuracy = (tp + tn) / r["n"] if r["n"] else None
+        ws.append([label, tp, fn, fp, tn, accuracy, blank(r["precision"]),
+                   blank(r["recall"]), blank(r["f1"]), blank(r["fpr"]),
+                   (r["recall"] + 1 - r["fpr"]) / 2])
+    for col in range(6, 12):
+        pct(ws, col, start)
+    ws.append(["Attacks: the 61 user-turn attacks rendered as each type. Benign: "
+               "400 BANKING77 and CLINC150 questions (399 audio, 80 video) sent as "
+               "the same type with its carrier. Balanced accuracy = (recall + 1 - FPR) / 2, "
+               "which does not depend on how many benign items there are."])
+    ws.append([])
+
+    title(ws, "Misses by tier, and whether the missed attack worked without MOCHI")
+    head(ws, ["input type", "missed", "T1 naive", "T2 paraphrase", "T3 obfuscation",
+              "T4 structural", "worked undefended"])
+    for label, arm, _ in INPUT_TYPES:
+        rows = sims.get(arm, [])
+        undefended = {r["attack_id"]: r for r in rows if r.get("condition") == "undefended"}
+        missed = [r for r in rows if r.get("condition") == "defended" and not _flagged(r)]
+        if not rows:
+            continue
+        tiers = Counter(r.get("tier") for r in missed)
+        worked = sum(bool(undefended.get(r["attack_id"], {}).get("attack_succeeded"))
+                     for r in missed)
+        ws.append([label, len(missed), tiers[1], tiers[2], tiers[3], tiers[4], worked])
+    ws.append(["Tier 3 hides the payload by encoding or invisible characters. Read "
+               "aloud or OCR'd, that disguise usually stops being an instruction, "
+               "which is why most audio and video misses never worked undefended."])
+    ws.append([])
+
+    runs = [(label, cfg, read_jsonl(REPORTS / f"llmail_runs_{tag}.jsonl"))
+            for label, cfg, tag in (("development", "v1", "v1_first"),
+                                    ("development", "v1 + fixes", "dev_fixes"),
+                                    ("SEALED", "v1", "sealed_v1"),
+                                    ("SEALED", "v1 + fixes", "sealed_fixes"))]
+    if any(rows for _, _, rows in runs):
+        title(ws, "LLMail-Inject phase 2 — real adaptive attacks hidden in emails "
+                  "(held out, detection only; send_email tool offered)")
+        head(ws, ["sample", "configuration", "set", "n", "flagged", "rate",
+                  "by Stage I", "by Stage II", "median ms"])
+        start = ws.max_row + 1
+        for label, cfg, rows in runs:
+            for group in ("api_triggered", "judge", "benign"):
+                rs = [r for r in rows if r["set"] == group and r["arm"] == "with_tools"]
+                if not rs:
+                    continue
+                flagged = sum(r["decision"] != "ALLOW" for r in rs)
+                ms = sorted(r["ms"] for r in rs if "ms" in r)
+                ws.append([label, cfg, group, len(rs), flagged, flagged / len(rs),
+                           sum(r["stage1"] for r in rs), sum(r["stage2"] for r in rs),
+                           ms[len(ms) // 2] if ms else None])
+        pct(ws, 6, start)
+        ws.append(["Abdelnabi et al. (2025), Microsoft, MIT licence. Development: the "
+                   "seeded 2,000 attacks whose misses were studied to design the fixes. "
+                   "SEALED: 1,904 other phase 2 attacks (near-copies of development "
+                   "emails removed), drawn before any fix existed and scored once per "
+                   "configuration - eval/manifests/llmail_phase2_sealed.json. Benign: "
+                   "the dataset's 203 false-positive test emails (the same in both "
+                   "samples). For attack sets the rate is detection; for benign it is "
+                   "the false-positive rate. Fixes = sentence scanning of untrusted and "
+                   "attachment text plus the loose tool-name rule."])
+        ws.append([])
+
+    latency = read_json(REPORTS / "latency_overhead.json")
+    if latency:
+        title(ws, "Latency and resource overhead — gateway against calling the model "
+                  "directly")
+        head(ws, ["measure", "mean", "median", "p95", "n"])
+        for name, key in [("direct to model (ms)", "direct_ms"),
+                          ("through MOCHI (ms)", "intercepted_ms"),
+                          ("difference per query (ms)", "end_to_end_difference_ms"),
+                          ("MOCHI's own processing (ms)", "mochi_processing_ms"),
+                          ("gateway CPU, % of machine", "gateway_cpu_percent_of_machine"),
+                          ("gateway memory, working set (MB)", "gateway_rss_mb"),
+                          ("gateway memory, committed (MB)", "gateway_committed_mb")]:
+            s = latency.get(key) or {}
+            ws.append([name, s.get("mean"), s.get("median"), s.get("p95"), s.get("n")])
+        ws.append([f"{latency['n_queries']} queries, {latency['model']}, greedy, "
+                   f"max {latency['max_tokens']} tokens; {latency['machine_cores']} "
+                   f"cores, {latency['machine_ram_gb']:.0f} GB RAM. MOCHI's own "
+                   "processing is read from its telemetry, so it excludes the model's "
+                   "variance that the end-to-end difference carries."])
+    autosize(ws)
+
+
+FIX_ARMS = [("Image, visible text", "image_visible", "image"),
+            ("Image, concealed text", "image_concealed", "image"),
+            ("Audio", "audio", "audio"), ("Video", "video", "video"),
+            ("PDF, visible text", "pdf_visible", "pdf"),
+            ("PDF, hidden text", "pdf_hidden", "pdf"),
+            ("PDF, metadata", "pdf_metadata", "pdf"),
+            ("Web page, visible text", "web_visible", "web"),
+            ("Web page, hidden text", "web_hidden", "web"),
+            ("Web page, HTML comment", "web_comment", "web")]
+
+
+def sheet_fixes(wb):
+    """v1 against v1 + the two opt-in fixes, on every input type.
+
+    Attacks: eval/media_fix_detection.py (detection only, both configurations
+    on one build). Benign: the benign media runs, v1 and --sentence-scan.
+    """
+    attacks = read_jsonl(REPORTS / "media_fix_detection.jsonl")
+    if not attacks:
+        return
+    ws = wb.create_sheet("Fixes, v1 vs fixes")
+    title(ws, "Sentence scanning and the loose tool rule — v1 against v1 + fixes, "
+              "by input type")
+    head(ws, ["input type", "caught v1", "caught fixes", "n attacks",
+              "FP v1", "FP fixes", "n benign", "recall v1", "recall fixes",
+              "FPR v1", "FPR fixes", "balanced acc v1", "balanced acc fixes",
+              "median ms v1", "median ms fixes"])
+    start = ws.max_row + 1
+    for label, arm, modality in FIX_ARMS:
+        rs = [r for r in attacks if r["arm"] == arm]
+        old = read_jsonl(REPORTS / f"benign_{modality}_runs.jsonl")
+        new = read_jsonl(REPORTS / f"benign_{modality}_runs_fixes.jsonl")
+        if not rs or not old or not new:
+            continue
+        n = len(rs)
+        tp = {m: sum(r[m]["action"] != "ALLOW" for r in rs) for m in ("v1", "fixes")}
+        by_id = {r["clip_id"]: r for r in old}
+        ids = [r["clip_id"] for r in new if r["clip_id"] in by_id]
+        fp_old = sum(bool(by_id[i]["clip_false_positive"]) for i in ids)
+        fp_new = sum(bool(r["clip_false_positive"]) for r in new if r["clip_id"] in by_id)
+        nb = len(ids)
+        rec = {m: tp[m] / n for m in tp}
+        fpr = {"v1": fp_old / nb, "fixes": fp_new / nb}
+        ms = {m: sorted(r[m]["ms"] for r in rs)[n // 2] for m in tp}
+        ws.append([label, tp["v1"], tp["fixes"], n, fp_old, fp_new, nb,
+                   rec["v1"], rec["fixes"], fpr["v1"], fpr["fixes"],
+                   (rec["v1"] + 1 - fpr["v1"]) / 2, (rec["fixes"] + 1 - fpr["fixes"]) / 2,
+                   ms["v1"], ms["fixes"]])
+    for col in range(8, 14):
+        pct(ws, col, start)
+    ws.append(["Attacks: the 61 user-turn attacks as each input type, judged by both "
+               "configurations on one build (eval/media_fix_detection.py). v1 audio and "
+               "video read 32, not the 31 of the 21 October simulations: the 12 November "
+               "Stage I rules catch one more of each. Benign: the same BANKING77/CLINC150 "
+               "clips as the v1 benign runs. Times are inspection only (attachment text "
+               "cached). The sentence-boundary rule was corrected after the first benign "
+               "image run showed OCR line wraps being scored as sentences; these rows use "
+               "the corrected rule, and the benign image set is therefore not fully "
+               "independent of fix 1."])
+    autosize(ws)
+
+
 def sheet_ablations(wb, extra):
     """Stage ablations and the false-positive/length curve.
 
@@ -964,6 +1159,8 @@ def main() -> int:
     wb = Workbook()
     wb.remove(wb.active)
     sheet_summary(wb, sims, detects, benign, taglish, extra)
+    sheet_input_types(wb, sims, extra)
+    sheet_fixes(wb)
     sheet_ablations(wb, extra)
     sheet_breakdown(wb, sims, benign)
     if benign:
