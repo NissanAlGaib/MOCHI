@@ -17,7 +17,7 @@ import uuid
 from datetime import datetime, timezone
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 
 class MitigationAction(StrEnum):
@@ -165,6 +165,10 @@ class LatencyBreakdown(BaseModel):
 
 class TelemetryRecord(BaseModel):
     model_config = ConfigDict(use_enum_values=True)
+
+    #: The spotlighting tag of this request (mochi.mitigate.spotlight). Private, so it is never
+    #: written to the log: the tag is what stops a payload from closing its data region early.
+    _spotlight_tag: str | None = PrivateAttr(default=None)
 
     timestamp: str = Field(default_factory=utc_now_iso)
     request_id: str = Field(default_factory=lambda: f"req_{uuid.uuid4().hex[:16]}")

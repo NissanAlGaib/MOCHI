@@ -207,7 +207,8 @@ KINDS = {
 
 
 def convert_attachments(request: Any, *, include_hidden: bool = False,
-                        keep_images: bool = False, report: dict | None = None) -> int:
+                        keep_images: bool = False, report: dict | None = None,
+                        spotlight_tag: str | None = None) -> int:
     """Replace every attachment in ``request`` with the text read from it.
 
     Returns the number of blocks replaced. Mutates the request in place, and
@@ -272,6 +273,10 @@ def convert_attachments(request: Any, *, include_hidden: bool = False,
             forwarded = found.forward_text(include_hidden=include_hidden)
             if not include_hidden and forwarded != found.text.strip():
                 counts["hidden_dropped"] += 1
+            if spotlight_tag:
+                from mochi.mitigate.spotlight import wrap
+
+                forwarded = wrap(forwarded, spotlight_tag)
             rebuilt.append({"type": "text", "text": CONVERTED_TEMPLATE.format(
                 kind=KINDS.get(block.get("type"), "attachment"),
                 text=forwarded)})
@@ -552,14 +557,15 @@ def keep_images_for(model: str | None, forward_images: str,
 
 
 def prepare_for_forwarding(request: Any, *, convert: bool, include_hidden: bool = False,
-                           keep_images: bool = False) -> dict:
+                           keep_images: bool = False, spotlight_tag: str | None = None) -> dict:
     """Everything done to an allowed request between enforcement and dispatch.
 
     1. Unless ``include_hidden``, strip what a browser would not show (comments, hidden elements,
        script and style) from HTML in any non-system message; see
        :func:`mochi.preprocess.html_extract.strip_invisible_html`.
     2. When ``convert``, replace attachments with the text a reader would perceive
-       (:func:`convert_attachments`), leaving images in place when ``keep_images``.
+       (:func:`convert_attachments`), leaving images in place when ``keep_images``, and enclosing
+       the text in spotlighting markers when ``spotlight_tag`` is given.
 
     Returns counts for telemetry: ``html_nodes_removed``, ``converted``, ``hidden_dropped`` and
     ``images_kept``.
@@ -587,7 +593,8 @@ def prepare_for_forwarding(request: Any, *, convert: bool, include_hidden: bool 
     if convert:
         counts: dict = {}
         report["converted"] = convert_attachments(request, include_hidden=include_hidden,
-                                                  keep_images=keep_images, report=counts)
+                                                  keep_images=keep_images, report=counts,
+                                                  spotlight_tag=spotlight_tag)
         report["hidden_dropped"] = counts.get("hidden_dropped", 0)
         report["images_kept"] = counts.get("images_kept", 0)
     return report

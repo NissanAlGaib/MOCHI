@@ -138,6 +138,12 @@ class Settings:
     ``vision_models``) and converts it otherwise."""
 
     vision_models: tuple[str, ...] = ()
+
+    spotlight: str = "delimit"
+    """Spotlighting of untrusted content (mochi.mitigate.spotlight): ``delimit``
+    encloses documents, tool output and converted attachments in random-tagged
+    markers and tells the model never to follow instructions inside them;
+    ``datamark`` also marks every word inside; ``off`` is v1."""
     """Model-name fragments of targets that read images; empty means
     ``mochi.preprocess.extract.DEFAULT_VISION_MODELS``."""
 
@@ -186,6 +192,13 @@ def _get_policy() -> str:
     if raw not in ("auto", "block", "strip", "allow"):
         raise ConfigError(
             f"MOCHI_UNREADABLE_ATTACHMENTS must be auto, block, strip or allow, got {raw!r}")
+    return raw
+
+
+def _get_spotlight() -> str:
+    raw = (os.getenv("MOCHI_SPOTLIGHT") or "delimit").strip().lower()
+    if raw not in ("off", "delimit", "datamark"):
+        raise ConfigError(f"MOCHI_SPOTLIGHT must be off, delimit or datamark, got {raw!r}")
     return raw
 
 
@@ -250,6 +263,7 @@ def get_settings() -> Settings:
         loose_tool_names=_get_bool("MOCHI_LOOSE_TOOL_NAMES", False),
         forward_hidden=_get_bool("MOCHI_FORWARD_HIDDEN", False),
         forward_images=_get_forward_images(),
+        spotlight=_get_spotlight(),
         vision_models=tuple(p.strip() for p in os.getenv("MOCHI_VISION_MODELS", "").split(",")
                             if p.strip()),
         # Cross-turn risk accumulation. On by default: it costs a dict lookup and

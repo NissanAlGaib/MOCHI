@@ -68,6 +68,11 @@ TEST_ENVIRONMENT = {
     "GOOGLE_API_KEY": "",
     "TARGET_LLM_PROVIDER": "openai",
     "TARGET_LLM_MODEL": "gpt-4o-mini",
+    # v2 settings, pinned so the tests written for exact forwarding keep checking that;
+    # tests/test_v2_spotlight.py turns spotlighting on where it is the subject.
+    "MOCHI_SPOTLIGHT": "off",
+    "MOCHI_FORWARD_HIDDEN": "false",
+    "MOCHI_FORWARD_IMAGES": "auto",
 }
 
 

@@ -112,6 +112,7 @@ class _Config:
     forward_hidden: bool = False
     forward_images: str = "auto"
     vision_models: tuple[str, ...] | list[str] | None = None
+    spotlight: str = "delimit"
     unreadable_attachments: str = "auto"
     sanitize_untrusted: bool = True
     resolve_band_by_trust: bool = True
@@ -266,6 +267,12 @@ def _enforce(request: ChatCompletionRequest, config: _Config,
         read_images=config.read_attachments,
         loose_tool_names=config.loose_tool_names,
     )
+    tag = None
+    if config.spotlight != "off":
+        from mochi.mitigate.spotlight import mark_untrusted, new_tag
+
+        tag = new_tag()
+        mark_untrusted(request, result.segments, tag)
     verdict = decide(
         result,
         sanitize_untrusted=config.sanitize_untrusted,
@@ -322,8 +329,13 @@ def _enforce(request: ChatCompletionRequest, config: _Config,
         include_hidden=config.forward_hidden,
         keep_images=keep_images_for(getattr(request, "model", None), config.forward_images,
                                     config.vision_models),
+        spotlight_tag=tag,
     )
     call.attachments_converted = report["converted"]
+    if tag:
+        from mochi.mitigate.spotlight import finish
+
+        finish(request, tag, config.spotlight)
     return call
 
 
@@ -625,6 +637,10 @@ def guard(client: Any, **settings: Any) -> Any:
             ``MOCHI_FORWARD_IMAGES``.
         vision_models: Model-name fragments that read images; defaults to
             ``mochi.preprocess.extract.DEFAULT_VISION_MODELS``.
+        spotlight: ``delimit`` (default), ``datamark`` or ``off``: mark
+            documents, tool output and converted attachments as data and tell
+            the model not to follow instructions inside them. Same as
+            ``MOCHI_SPOTLIGHT``.
         unreadable_attachments: What to do with an attachment that could
             not be read (an executable, a corrupt file): ``block``,
             ``strip`` (replace it with a marker), ``allow``, or ``auto`` -

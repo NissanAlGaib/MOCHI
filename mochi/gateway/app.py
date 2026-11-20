@@ -402,6 +402,14 @@ async def _inspect_and_enforce(request: Request, parsed: ChatCompletionRequest,
             parsed, record, app_state=request.app.state
         )
 
+    # Spotlighting markers go in after inspection (detection scores the content as sent) and
+    # before enforcement (the sanitizer's cuts must land inside them). See mochi.mitigate.spotlight.
+    if getattr(settings, "spotlight", "off") != "off":
+        from mochi.mitigate.spotlight import mark_untrusted, new_tag
+
+        record._spotlight_tag = new_tag()
+        mark_untrusted(parsed, inspection.segments, record._spotlight_tag)
+
     # --- enforcement (Phase 10) ---
     verdict = enforce(
         parsed,
@@ -447,14 +455,22 @@ def _convert(parsed: ChatCompletionRequest, record: TelemetryRecord,
     from mochi.preprocess.extract import keep_images_for, prepare_for_forwarding
 
     model = getattr(parsed, "model", None) or settings.target_llm_model
+    mode = getattr(settings, "spotlight", "off")
+    tag = record._spotlight_tag if mode != "off" else None
     report = prepare_for_forwarding(
         parsed,
         convert=settings.forward_mode == "convert" and settings.read_images,
         include_hidden=getattr(settings, "forward_hidden", False),
         keep_images=keep_images_for(model, getattr(settings, "forward_images", "auto"),
                                     getattr(settings, "vision_models", ()) or None),
+        spotlight_tag=tag,
     )
     flags = record.normalization_flags
+    if tag:
+        from mochi.mitigate.spotlight import finish
+
+        if finish(parsed, tag, mode):
+            flags.append(f"untrusted_content_spotlighted_{mode}")
     if report["converted"]:
         flags.append("attachments_converted_to_text")
         logger.info("Converted %d attachment(s) to text for %s",
