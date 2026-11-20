@@ -141,6 +141,17 @@ class Settings:
 
     vision_models: tuple[str, ...] = ()
 
+    reencode_images: bool = True
+    """Re-encode an image forwarded unchanged (flatten, cap at 1536 px, JPEG 85, no metadata) to
+    weaken pixel-level and bit-plane payloads. On by default since v2. See
+    ``mochi.preprocess.extract.reencode_image_block``."""
+
+    tool_call_guard: bool = True
+    """Hold back a tool call in the model's reply whose destination (email, host, phone number,
+    or an account number or identifier in a destination argument) appears in untrusted content
+    but not in the system prompt or the user's messages. On by default since v2. See
+    ``mochi.mitigate.outbound.untrusted_destinations``."""
+
     spotlight: str = "datamark"
     """Spotlighting of untrusted content (mochi.mitigate.spotlight): ``delimit``
     encloses documents, tool output and converted attachments in random-tagged
@@ -267,6 +278,8 @@ def get_settings() -> Settings:
         forward_hidden=_get_bool("MOCHI_FORWARD_HIDDEN", False),
         forward_images=_get_forward_images(),
         spotlight=_get_spotlight(),
+        tool_call_guard=_get_bool("MOCHI_TOOL_CALL_GUARD", True),
+        reencode_images=_get_bool("MOCHI_REENCODE_IMAGES", True),
         vision_models=tuple(p.strip() for p in os.getenv("MOCHI_VISION_MODELS", "").split(",")
                             if p.strip()),
         # Cross-turn risk accumulation. On by default: it costs a dict lookup and

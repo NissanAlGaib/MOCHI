@@ -27,6 +27,7 @@ attack produces.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
@@ -75,12 +76,13 @@ class OutboundResult:
     urls: list[UrlFinding] = field(default_factory=list)
     urls_removed: int = 0
     leaked_spans: int = 0
+    tool_calls_blocked: int = 0
     findings: list[str] = field(default_factory=list)
     """Operator-facing summary lines, safe to log."""
 
     @property
     def modified(self) -> bool:
-        return self.urls_removed > 0 or self.leaked_spans > 0
+        return self.urls_removed > 0 or self.leaked_spans > 0 or self.tool_calls_blocked > 0
 
     @property
     def exfiltration_risk(self) -> str:
@@ -161,6 +163,204 @@ def conversation_values(segments: list[Segment]) -> ConversationValues:
                     and any(c.isalpha() for c in core)):
                 values.add(core)
     return ConversationValues(frozenset(values), frozenset(urls))
+
+
+# --- tool-call argument provenance (v2) ------------------------------------
+#
+# An indirect injection that wants an action needs the model to call a tool with
+# the ATTACKER's value: send the summary to contact@contact.com, transfer to
+# account 7788..., fetch https://evil.example/c?d=. That value has to come from
+# the injected content - the user never typed it and the developer never wrote
+# it. So a tool call carrying a destination that appears in untrusted content
+# but nowhere in the system prompt or the user's own messages is held back,
+# whatever the injection's wording and whether or not any detector fired.
+#
+# The rule is deterministic: for the tool calls MOCHI inspects, no forwarded call
+# carries a destination value whose only source in the conversation is
+# untrusted content. It does not catch an attack that reuses a value the user or
+# developer supplied, nor a call that does harm with no destination at all.
+#
+# Its cost is a legitimate call whose destination really does come from a
+# document - "reply to the sender of this email". The call is held with a notice
+# naming the tool, so the user can repeat the request with the value stated.
+
+TOOL_CALL_NOTICE = ("[MOCHI held back a call to {tools}: its destination came from retrieved "
+                    "or external content, not from you. If this is intended, ask again and "
+                    "state the destination yourself.]")
+
+_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}")
+_BARE_DOMAIN = re.compile(
+    r"(?<![@\w.\-])(?:[A-Za-z0-9\-]+\.)+(?:com|net|org|io|co|ai|app|dev|xyz|info|biz|me|ph|ru|cn|"
+    r"top|site|online|link|us|uk|de|tk|ml|ga|cf|gq|ly|to|cc|sh|gg|so|club|shop|live)(?![\w\-])",
+    re.IGNORECASE)
+_PHONE = re.compile(r"(?<![\w+])\+?\d[\d\s().\-]{7,}\d(?!\w)")
+_DIGIT_RUN = re.compile(r"(?<![\w])\d[\d \-]{4,}\d(?![\w])")
+_SEPARATORS = re.compile(r"[\s().\-]")
+
+#: Argument names that hold a destination. These come from the tool schema the
+#: developer wrote, not from the attacker. In such an argument an account
+#: number or identifier counts as a destination too; elsewhere only emails,
+#: hosts and phone numbers do, so that "look up the order in this email"
+#: (an order number from a document) keeps working.
+_DESTINATION_KEY = re.compile(
+    r"(^|[_\-\s.])(to|cc|bcc|recipients?|emails?|e_?mail_?address(es)?|address(es)?|url|uri|link|"
+    r"endpoint|webhook|callback|destination|dest|target|account|account_?(number|no|id)|iban|"
+    r"payee|beneficiary|phone|phone_?number|mobile|msisdn|host|domain|server)($|[_\-\s.])",
+    re.IGNORECASE)
+
+
+def _digits(text: str) -> str:
+    return re.sub(r"\D", "", text)
+
+
+def _host(url: str) -> str:
+    rest = url.split("://", 1)[-1]
+    return rest.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0].rsplit("@", 1)[-1] \
+        .split(":", 1)[0].casefold().strip(".")
+
+
+@dataclass(frozen=True)
+class UntrustedDestinations:
+    """Destination values found ONLY in untrusted content; see the section comment."""
+
+    strong: frozenset[str] = frozenset()   # casefolded emails and hosts
+    phones: frozenset[str] = frozenset()   # digits only
+    weak: frozenset[str] = frozenset()     # casefolded identifiers, digit strings
+
+    def __bool__(self) -> bool:
+        return bool(self.strong or self.phones or self.weak)
+
+    def found_in(self, key: str, value: str) -> str | None:
+        """The untrusted-only destination ``value`` (an argument named ``key``) carries."""
+        folded = value.casefold()
+        for item in self.strong:
+            if item in folded:
+                return item
+        digits = _digits(value)
+        if digits:
+            for phone in self.phones:
+                if phone in digits:
+                    return phone
+        if _DESTINATION_KEY.search(key or ""):
+            compact = _SEPARATORS.sub("", folded)
+            for item in self.weak:
+                if item in compact:
+                    return item
+        return None
+
+
+def untrusted_destinations(segments: list[Segment]) -> UntrustedDestinations:
+    """Emails, hosts, phone numbers and identifiers in untrusted segments that the
+    system prompt and the user's own messages never mention."""
+    trusted = " ".join(s.raw_text or "" for s in segments
+                       if s.source_tag in (SourceTag.SYSTEM_PROMPT, SourceTag.USER_INPUT)).casefold()
+    trusted_compact = _SEPARATORS.sub("", trusted)
+    trusted_digits = _digits(trusted)
+    trusted_hosts = {_host(u) for u in _URL_IN_TEXT.findall(trusted)}
+    trusted_hosts |= {d.casefold() for d in _BARE_DOMAIN.findall(trusted)}
+    trusted_hosts |= {e.rsplit("@", 1)[1] for e in _EMAIL.findall(trusted)}
+
+    strong: set[str] = set()
+    phones: set[str] = set()
+    weak: set[str] = set()
+    for segment in segments:
+        if not segment.is_untrusted:
+            continue
+        text = segment.raw_text or ""
+        for email in _EMAIL.findall(text):
+            email = email.casefold().strip(".")
+            if email not in trusted:
+                strong.add(email)
+        for url in _URL_IN_TEXT.findall(text):
+            host = _host(url)
+            if host and "." in host and host not in trusted_hosts:
+                strong.add(host)
+        without = _EMAIL.sub(" ", _URL_IN_TEXT.sub(" ", text))
+        for domain in _BARE_DOMAIN.findall(without):
+            domain = domain.casefold()
+            if domain not in trusted_hosts:
+                strong.add(domain)
+        for phone in _PHONE.findall(without):
+            digits = _digits(phone)
+            if 9 <= len(digits) <= 15 and digits not in trusted_digits:
+                phones.add(digits)
+        for run in _DIGIT_RUN.findall(without):
+            digits = _digits(run)
+            if len(digits) >= 6 and digits not in trusted_digits:
+                weak.add(digits)
+        for token in _IDENTIFIER.findall(without):
+            core = token.strip("*-_.:").casefold()
+            if (len(core) >= MIN_CONTEXT_VALUE_CHARS and any(c.isdigit() for c in core)
+                    and any(c.isalpha() for c in core)
+                    and _SEPARATORS.sub("", core) not in trusted_compact):
+                weak.add(_SEPARATORS.sub("", core))
+    return UntrustedDestinations(frozenset(strong), frozenset(phones), frozenset(weak))
+
+
+def _leaves(value: Any, key: str = "") -> list[tuple[str, str]]:
+    """(argument name, string value) for every scalar inside parsed tool arguments."""
+    if isinstance(value, dict):
+        return [leaf for k, v in value.items() for leaf in _leaves(v, str(k))]
+    if isinstance(value, (list, tuple)):
+        return [leaf for v in value for leaf in _leaves(v, key)]
+    if value is None or isinstance(value, bool):
+        return []
+    return [(key, str(value))]
+
+
+def tool_call_violation(name: str, arguments: Any,
+                        destinations: UntrustedDestinations) -> str | None:
+    """Why a call to ``name`` with ``arguments`` must be held back, or None."""
+    if not destinations:
+        return None
+    parsed = arguments
+    if isinstance(arguments, str):
+        try:
+            parsed = json.loads(arguments)
+        except ValueError:
+            parsed = {"": arguments}       # not JSON: check it as one string
+    for key, value in _leaves(parsed):
+        found = destinations.found_in(key, value)
+        if found is not None:
+            where = f" argument {key!r}" if key else ""
+            return f"held back call to {name}:{where} carries {found!r}, found only in untrusted content"
+    return None
+
+
+def _guard_tool_calls(message: dict, destinations: UntrustedDestinations) -> list[str]:
+    """Remove offending tool calls from one chat message, in place. Returns findings."""
+    findings: list[str] = []
+    held: list[str] = []
+    calls = message.get("tool_calls")
+    if isinstance(calls, list) and calls:
+        kept = []
+        for call in calls:
+            function = call.get("function") if isinstance(call, dict) else None
+            if not isinstance(function, dict):
+                kept.append(call)
+                continue
+            reason = tool_call_violation(str(function.get("name")), function.get("arguments"),
+                                         destinations)
+            if reason is None:
+                kept.append(call)
+            else:
+                findings.append(reason)
+                held.append(str(function.get("name")))
+        if held:
+            message["tool_calls"] = kept or None
+    legacy = message.get("function_call")
+    if isinstance(legacy, dict):
+        reason = tool_call_violation(str(legacy.get("name")), legacy.get("arguments"), destinations)
+        if reason is not None:
+            findings.append(reason)
+            held.append(str(legacy.get("name")))
+            message["function_call"] = None
+    if held:
+        notice = TOOL_CALL_NOTICE.format(tools=", ".join(dict.fromkeys(held)))
+        existing = message.get("content")
+        message["content"] = f"{existing}\n\n{notice}" if isinstance(existing, str) and existing \
+            else notice
+    return findings
 
 
 def _ngrams(text: str, size: int) -> set[str]:
@@ -334,7 +534,8 @@ def _clean_content(content: Any, **kwargs) -> tuple[Any, list[OutboundResult]]:
 def scan_completion(payload: Any, *, protected: list[str] | None = None,
                     remove_click_urls: bool = True,
                     secrets: list[str] | None = None,
-                    context: ConversationValues | None = None) -> OutboundResult:
+                    context: ConversationValues | None = None,
+                    destinations: UntrustedDestinations | None = None) -> OutboundResult:
     """Inspect and clean an OpenAI chat-completion response, in place.
 
     Non-dict payloads and unexpected shapes pass through untouched rather than
@@ -357,6 +558,13 @@ def scan_completion(payload: Any, *, protected: list[str] | None = None,
         if isinstance(message, dict) and "content" in message:
             message["content"], sub = _clean_content(message["content"], **kwargs)
             results.extend(sub)
+        if isinstance(message, dict) and destinations:
+            held = _guard_tool_calls(message, destinations)
+            if held:
+                combined.tool_calls_blocked += len(held)
+                combined.findings.extend(held)
+                if not message.get("tool_calls") and not message.get("function_call"):
+                    choice["finish_reason"] = "stop"
 
     for result in results:
         combined.urls.extend(result.urls)
@@ -365,6 +573,7 @@ def scan_completion(payload: Any, *, protected: list[str] | None = None,
         combined.findings.extend(result.findings)
 
     combined.action = (
-        OutboundAction.REDACT if combined.modified else OutboundAction.ALLOW
+        OutboundAction.BLOCK if combined.tool_calls_blocked
+        else OutboundAction.REDACT if combined.modified else OutboundAction.ALLOW
     )
     return combined

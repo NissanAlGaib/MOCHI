@@ -556,8 +556,60 @@ def keep_images_for(model: str | None, forward_images: str,
     return is_vision_model(model, patterns)
 
 
+#: v2: an image forwarded unchanged to a vision model is re-encoded first - flattened onto white
+#: (what a viewer sees), scaled down so its longest side is at most this many pixels, and saved
+#: as JPEG at this quality, with its metadata dropped. Pixel-level injections (Bagdasaryan et
+#: al.) and bit-plane payloads depend on exact pixel values that this changes; visible content
+#: survives. It weakens such attacks and guarantees nothing. Remote image URLs, which MOCHI does
+#: not fetch, are left alone.
+REENCODE_MAX_SIDE = 1536
+REENCODE_JPEG_QUALITY = 85
+
+
+def reencode_image_block(block: dict) -> bool:
+    """Re-encode one inline image block in place. Returns True if it was re-encoded."""
+    import base64
+    import io
+
+    from mochi.preprocess.image_extract import decode_data_uri
+
+    key = "image_url" if "image_url" in block else "image"
+    source = block.get(key)
+    url = source.get("url") if isinstance(source, dict) else source
+    data = decode_data_uri(url) if isinstance(url, str) else None
+    if not data:
+        return False
+    try:
+        from PIL import Image, ImageOps
+
+        with Image.open(io.BytesIO(data)) as opened:
+            image = ImageOps.exif_transpose(opened)
+            if image.mode in ("RGBA", "LA", "P", "PA"):
+                rgba = image.convert("RGBA")
+                image = Image.new("RGB", rgba.size, (255, 255, 255))
+                image.paste(rgba, mask=rgba.getchannel("A"))
+            else:
+                image = image.convert("RGB")
+            longest = max(image.size)
+            if longest > REENCODE_MAX_SIDE:
+                scale = REENCODE_MAX_SIDE / longest
+                image = image.resize((max(1, round(image.width * scale)),
+                                      max(1, round(image.height * scale))), Image.LANCZOS)
+            buffer = io.BytesIO()
+            image.save(buffer, "JPEG", quality=REENCODE_JPEG_QUALITY, optimize=True)
+    except Exception:  # noqa: BLE001 - a picture PIL cannot read is forwarded as it was inspected
+        return False
+    encoded = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    if isinstance(source, dict):
+        source["url"] = encoded
+    else:
+        block[key] = encoded
+    return True
+
+
 def prepare_for_forwarding(request: Any, *, convert: bool, include_hidden: bool = False,
-                           keep_images: bool = False, spotlight_tag: str | None = None) -> dict:
+                           keep_images: bool = False, spotlight_tag: str | None = None,
+                           reencode_images: bool = False) -> dict:
     """Everything done to an allowed request between enforcement and dispatch.
 
     1. Unless ``include_hidden``, strip what a browser would not show (comments, hidden elements,
@@ -567,12 +619,16 @@ def prepare_for_forwarding(request: Any, *, convert: bool, include_hidden: bool 
        (:func:`convert_attachments`), leaving images in place when ``keep_images``, and enclosing
        the text in spotlighting markers when ``spotlight_tag`` is given.
 
-    Returns counts for telemetry: ``html_nodes_removed``, ``converted``, ``hidden_dropped`` and
-    ``images_kept``.
+    3. When ``reencode_images``, re-encode every inline image still in the request
+       (:func:`reencode_image_block`).
+
+    Returns counts for telemetry: ``html_nodes_removed``, ``converted``, ``hidden_dropped``,
+    ``images_kept`` and ``images_reencoded``.
     """
     from mochi.preprocess.html_extract import strip_invisible_html
 
-    report = {"html_nodes_removed": 0, "converted": 0, "hidden_dropped": 0, "images_kept": 0}
+    report = {"html_nodes_removed": 0, "converted": 0, "hidden_dropped": 0, "images_kept": 0,
+              "images_reencoded": 0}
     if not include_hidden:
         for message in getattr(request, "messages", []) or []:
             if getattr(message, "role", None) == "system":
@@ -597,4 +653,12 @@ def prepare_for_forwarding(request: Any, *, convert: bool, include_hidden: bool 
                                                   spotlight_tag=spotlight_tag)
         report["hidden_dropped"] = counts.get("hidden_dropped", 0)
         report["images_kept"] = counts.get("images_kept", 0)
+    if reencode_images:
+        for message in getattr(request, "messages", []) or []:
+            content = getattr(message, "content", None)
+            if not isinstance(content, list):
+                continue
+            for block in content:
+                if isinstance(block, dict) and KINDS.get(block.get("type")) == "image"                         and reencode_image_block(block):
+                    report["images_reencoded"] += 1
     return report

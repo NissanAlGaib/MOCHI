@@ -40,6 +40,7 @@ from mochi.mitigate import (
     digest_prompt,
     enforce,
     conversation_values,
+    untrusted_destinations,
     protected_text,
     scan_completion,
 )
@@ -382,6 +383,8 @@ async def chat_completions(request: Request) -> Any:
                 context=conversation_values(inspection.segments),
                 remove_click_urls=settings.outbound_remove_click_urls,
                 secrets=getattr(request.app.state, "secrets", None),
+                destinations=(untrusted_destinations(inspection.segments)
+                              if settings.tool_call_guard else None),
             )
         _record_outbound(record, outbound)
 
@@ -464,6 +467,7 @@ def _convert(parsed: ChatCompletionRequest, record: TelemetryRecord,
         keep_images=keep_images_for(model, getattr(settings, "forward_images", "auto"),
                                     getattr(settings, "vision_models", ()) or None),
         spotlight_tag=tag,
+        reencode_images=getattr(settings, "reencode_images", False),
     )
     flags = record.normalization_flags
     if tag:
@@ -479,6 +483,8 @@ def _convert(parsed: ChatCompletionRequest, record: TelemetryRecord,
         flags.append("hidden_content_not_forwarded")
     if report["images_kept"]:
         flags.append("images_forwarded_unchanged")
+    if report.get("images_reencoded"):
+        flags.append("images_reencoded")
 
 
 def _record_outbound(record: TelemetryRecord, outbound: Any) -> None:
@@ -486,6 +492,7 @@ def _record_outbound(record: TelemetryRecord, outbound: Any) -> None:
     record.outbound_exfiltration_risk = outbound.exfiltration_risk
     record.outbound_urls_removed = outbound.urls_removed
     record.outbound_leaked_spans = outbound.leaked_spans
+    record.outbound_tool_calls_blocked = getattr(outbound, "tool_calls_blocked", 0)
     record.outbound_findings = list(outbound.findings)
     if outbound.modified:
         logger.info("OUTBOUND redact %s - %s", record.request_id,
@@ -611,7 +618,9 @@ async def _serve(request: Request, fmt_name: str, *,
                 _record_outbound(record, scan_completion(
                     completion, protected=protected,
                     remove_click_urls=settings.outbound_remove_click_urls,
-                    secrets=getattr(request.app.state, "secrets", None), context=context))
+                    secrets=getattr(request.app.state, "secrets", None), context=context,
+                    destinations=(untrusted_destinations(inspection.segments)
+                                  if settings.tool_call_guard else None)))
         return fmt.response_from_chat(completion, model=None)
 
     if settings.enable_outbound:

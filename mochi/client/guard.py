@@ -48,7 +48,7 @@ from mochi.detect.tools import request_tools, tool_names
 from mochi.gateway.models import ChatCompletionRequest
 from mochi.mitigate import Decision, Verdict, apply, decide
 from mochi.mitigate.outbound import (OutboundResult, conversation_values, protected_text,
-                                     scan_completion)
+                                     scan_completion, untrusted_destinations)
 from mochi.mitigate.sanitizer import digest_prompt
 from mochi.telemetry import TelemetryRecord
 
@@ -121,6 +121,8 @@ class _Config:
     enforce_on_trusted: bool = False
     enable_outbound: bool = True
     outbound_remove_click_urls: bool = True
+    tool_call_guard: bool = True
+    reencode_images: bool = True
     allow_buffered_streaming: bool = False
     protected_secrets: list[str] | None = None
     on_verdict: Callable[[GuardedCall], None] | None = None
@@ -332,6 +334,7 @@ def _enforce(request: ChatCompletionRequest, config: _Config,
         keep_images=keep_images_for(getattr(request, "model", None), config.forward_images,
                                     config.vision_models),
         spotlight_tag=tag,
+        reencode_images=config.reencode_images,
     )
     call.attachments_converted = report["converted"]
     if tag:
@@ -459,6 +462,8 @@ def _guard_response(response: Any, call: GuardedCall, config: _Config) -> Any:
         context=conversation_values(call.inspection.segments),
         remove_click_urls=config.outbound_remove_click_urls,
         secrets=config.protected_secrets,
+        destinations=(untrusted_destinations(call.inspection.segments)
+                      if config.tool_call_guard else None),
     )
     call.outbound_modified = outbound.modified
     call.outbound_findings = list(outbound.findings)
@@ -474,6 +479,17 @@ def _guard_response(response: Any, call: GuardedCall, config: _Config) -> Any:
             target = response.choices[index].message
             if cleaned is not None and getattr(target, "content", None) != cleaned:
                 target.content = cleaned
+            if outbound.tool_calls_blocked:
+                message = choice.get("message") or {}
+                kept = {c.get("id") for c in message.get("tool_calls") or [] if isinstance(c, dict)}
+                if getattr(target, "tool_calls", None):
+                    remaining = [c for c in target.tool_calls if getattr(c, "id", None) in kept]
+                    target.tool_calls = remaining or None
+                if getattr(target, "function_call", None) and not message.get("function_call"):
+                    target.function_call = None
+                if choice.get("finish_reason") and \
+                        getattr(response.choices[index], "finish_reason", None) != choice["finish_reason"]:
+                    response.choices[index].finish_reason = choice["finish_reason"]
         return response
     except (AttributeError, IndexError, TypeError):
         # An unexpected response shape should not turn a working call into a

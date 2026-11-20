@@ -226,6 +226,8 @@ class TelemetryRecord(BaseModel):
     outbound_urls_removed: int = 0
     #: Response spans removed for quoting protected instructions verbatim.
     outbound_leaked_spans: int = 0
+    #: Tool calls held back because a destination came only from untrusted content (v2).
+    outbound_tool_calls_blocked: int = 0
     #: Operator-facing summaries of what outbound inspection did.
     outbound_findings: list[str] = Field(default_factory=list)
 
