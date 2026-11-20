@@ -124,6 +124,23 @@ class Settings:
     """Let the tool rule match a tool's name written as words ("send email"
     for ``send_email``). Off by default; under evaluation."""
 
+    forward_hidden: bool = False
+    """Forward content a reader cannot see: a PDF's white or tiny text, its
+    metadata, a web page's hidden elements and comments, an image's pale or
+    concealed text. Off by default (v2): it is inspected either way, but not
+    forwarded, so an attack scored below the threshold still cannot reach the
+    model through it. On restores the v1 behaviour."""
+
+    forward_images: str = "auto"
+    """With ``forward_mode=convert``: ``convert`` replaces images with their
+    OCR text, ``original`` forwards the inspected image unchanged, ``auto``
+    (default) forwards it unchanged when the target model reads images (see
+    ``vision_models``) and converts it otherwise."""
+
+    vision_models: tuple[str, ...] = ()
+    """Model-name fragments of targets that read images; empty means
+    ``mochi.preprocess.extract.DEFAULT_VISION_MODELS``."""
+
     # Providers other than OpenAI, selected with TARGET_LLM_PROVIDER. Each
     # needs only its key; the base URLs are there for proxies and tests.
     anthropic_api_key: str = ""
@@ -169,6 +186,13 @@ def _get_policy() -> str:
     if raw not in ("auto", "block", "strip", "allow"):
         raise ConfigError(
             f"MOCHI_UNREADABLE_ATTACHMENTS must be auto, block, strip or allow, got {raw!r}")
+    return raw
+
+
+def _get_forward_images() -> str:
+    raw = (os.getenv("MOCHI_FORWARD_IMAGES") or "auto").strip().lower()
+    if raw not in ("auto", "convert", "original"):
+        raise ConfigError(f"MOCHI_FORWARD_IMAGES must be auto, convert or original, got {raw!r}")
     return raw
 
 
@@ -224,6 +248,10 @@ def get_settings() -> Settings:
         enforce_on_trusted=_get_bool("MOCHI_ENFORCE_ON_TRUSTED", False),
         stage2_sentence_scan=_get_bool("MOCHI_STAGE2_SENTENCE_SCAN", False),
         loose_tool_names=_get_bool("MOCHI_LOOSE_TOOL_NAMES", False),
+        forward_hidden=_get_bool("MOCHI_FORWARD_HIDDEN", False),
+        forward_images=_get_forward_images(),
+        vision_models=tuple(p.strip() for p in os.getenv("MOCHI_VISION_MODELS", "").split(",")
+                            if p.strip()),
         # Cross-turn risk accumulation. On by default: it costs a dict lookup and
         # is the only defence against multi-step chains. Requires clients to send
         # session_id - untagged requests are simply not tracked.

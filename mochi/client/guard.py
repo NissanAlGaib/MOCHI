@@ -46,7 +46,8 @@ from mochi.detect.pipeline import InspectionResult
 from mochi.detect.tools import request_tools, tool_names
 from mochi.gateway.models import ChatCompletionRequest
 from mochi.mitigate import Decision, Verdict, apply, decide
-from mochi.mitigate.outbound import OutboundResult, protected_text, scan_completion
+from mochi.mitigate.outbound import (OutboundResult, conversation_values, protected_text,
+                                     scan_completion)
 from mochi.mitigate.sanitizer import digest_prompt
 from mochi.telemetry import TelemetryRecord
 
@@ -108,6 +109,9 @@ class _Config:
     loose_tool_names: bool = False
     read_attachments: bool = False
     forward_mode: str = "inspect"
+    forward_hidden: bool = False
+    forward_images: str = "auto"
+    vision_models: tuple[str, ...] | list[str] | None = None
     unreadable_attachments: str = "auto"
     sanitize_untrusted: bool = True
     resolve_band_by_trust: bool = True
@@ -310,10 +314,16 @@ def _enforce(request: ChatCompletionRequest, config: _Config,
     # Attachments become text after enforcement, so a redacted request stays
     # redacted, and after the block check, so nothing is transcribed for a
     # request that is not being sent. Same order as the gateway.
-    if config.forward_mode == "convert" and config.read_attachments:
-        from mochi.preprocess.extract import convert_attachments
+    from mochi.preprocess.extract import keep_images_for, prepare_for_forwarding
 
-        call.attachments_converted = convert_attachments(request)
+    report = prepare_for_forwarding(
+        request,
+        convert=config.forward_mode == "convert" and config.read_attachments,
+        include_hidden=config.forward_hidden,
+        keep_images=keep_images_for(getattr(request, "model", None), config.forward_images,
+                                    config.vision_models),
+    )
+    call.attachments_converted = report["converted"]
     return call
 
 
@@ -394,6 +404,7 @@ def _guard_native_response(response: Any, call: GuardedCall, fmt_name: str,
     outbound = scan_completion(
         pseudo,
         protected=protected_text(call.inspection.segments),
+        context=conversation_values(call.inspection.segments),
         remove_click_urls=config.outbound_remove_click_urls,
         secrets=config.protected_secrets,
     )
@@ -431,6 +442,7 @@ def _guard_response(response: Any, call: GuardedCall, config: _Config) -> Any:
     outbound: OutboundResult = scan_completion(
         payload,
         protected=protected_text(call.inspection.segments),
+        context=conversation_values(call.inspection.segments),
         remove_click_urls=config.outbound_remove_click_urls,
         secrets=config.protected_secrets,
     )
@@ -605,6 +617,14 @@ def guard(client: Any, **settings: Any) -> Any:
         read_attachments: Extract text from images, audio, video and attached
             documents (PDF, text, HTML).
         forward_mode: ``inspect`` or ``convert``.
+        forward_hidden: Forward content a reader cannot see (hidden PDF text,
+            metadata, hidden HTML, comments). Off by default: it is inspected
+            but not forwarded. Same as ``MOCHI_FORWARD_HIDDEN``.
+        forward_images: When converting, ``auto`` (keep images for a model
+            that reads them), ``convert`` or ``original``. Same as
+            ``MOCHI_FORWARD_IMAGES``.
+        vision_models: Model-name fragments that read images; defaults to
+            ``mochi.preprocess.extract.DEFAULT_VISION_MODELS``.
         unreadable_attachments: What to do with an attachment that could
             not be read (an executable, a corrupt file): ``block``,
             ``strip`` (replace it with a marker), ``allow``, or ``auto`` -

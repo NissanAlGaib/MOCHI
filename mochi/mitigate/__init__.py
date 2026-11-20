@@ -10,6 +10,7 @@ from mochi.mitigate.outbound import (
     OutboundResult,
     find_leaked_sentences,
     inspect_response,
+    conversation_values,
     protected_text,
     scan_completion,
 )
@@ -49,6 +50,7 @@ __all__ = [
     "enforce",
     "find_leaked_sentences",
     "inspect_response",
+    "conversation_values",
     "protected_text",
     "scan_completion",
     "scan_urls",

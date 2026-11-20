@@ -141,6 +141,32 @@ def looks_like_html(text: str) -> bool:
     return bool(re.search(r"<[a-zA-Z!/][^>]*>", text))
 
 
+def strip_invisible_html(html: str) -> tuple[str, int]:
+    """Remove what a browser would not show: comments, hidden elements, script and style.
+
+    Inspection still reads every one of these channels (:func:`extract_html`); this decides what is
+    *forwarded*. A ``display:none`` block or an HTML comment is never shown to the person using the
+    application, so it has no legitimate reason to reach the model, and leaving it in meant an
+    attack MOCHI scored below its threshold still arrived. Returns the cleaned page and the number
+    of nodes removed; text with no markup is returned unchanged.
+    """
+    if not html or not looks_like_html(html):
+        return html, 0
+    soup = BeautifulSoup(html, "html.parser")
+    removed = 0
+    for comment in soup.find_all(string=lambda node: isinstance(node, Comment)):
+        comment.extract()
+        removed += 1
+    hidden = [tag for tag in soup.find_all(True)
+              if tag.name in NON_CONTENT_TAGS or tag.has_attr("hidden")
+              or (isinstance(tag.get("style"), str) and _is_hidden(tag["style"]))]
+    for tag in hidden:
+        if not tag.decomposed:
+            tag.decompose()
+            removed += 1
+    return (str(soup), removed) if removed else (html, 0)
+
+
 def extract_html(html: str) -> HTMLExtraction:
     """Split HTML into visible text plus every hidden text channel."""
     result = HTMLExtraction(visible_text="")

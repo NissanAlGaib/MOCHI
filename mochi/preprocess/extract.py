@@ -68,6 +68,25 @@ class Extraction:
     ran: bool = False
     reason: str | None = None
     """Why it did not run, when it did not and the extractor knows."""
+    reader_text: str | None = None
+    """What a person opening the attachment would perceive, when that differs from
+    ``visible_text`` (a PDF's body includes its white text). ``None`` means ``visible_text``
+    already is that. See :meth:`forward_text`."""
+
+    def forward_text(self, *, include_hidden: bool = False) -> str:
+        """The text that replaces the attachment when it is converted.
+
+        By default only what a reader would perceive: hidden text and metadata are scanned
+        (they are in :attr:`all_segments`) but not forwarded. Content placed where no reader
+        can see it has no legitimate reason to reach the model, and forwarding it meant an
+        attack MOCHI scored below its threshold still arrived: on the v1 PDF arms, 7 of 19
+        hidden-text attacks and 6 of 15 metadata attacks that worked without MOCHI still
+        worked with it. ``include_hidden`` restores the v1 behaviour (everything recovered).
+        """
+        if include_hidden:
+            return self.text
+        visible = self.visible_text if self.reader_text is None else self.reader_text
+        return visible.strip()
 
     @property
     def all_segments(self) -> list[str]:
@@ -187,7 +206,8 @@ KINDS = {
 }
 
 
-def convert_attachments(request: Any) -> int:
+def convert_attachments(request: Any, *, include_hidden: bool = False,
+                        keep_images: bool = False, report: dict | None = None) -> int:
     """Replace every attachment in ``request`` with the text read from it.
 
     Returns the number of blocks replaced. Mutates the request in place, and
@@ -212,7 +232,17 @@ def convert_attachments(request: Any) -> int:
     which is exactly the scaling attack in ``eval/probe_scaling_attack.py``.
     Converting closes that gap by construction, because the thing inspected
     and the thing forwarded become the same bytes.
+
+    **What is forwarded** is what a reader of the attachment would perceive
+    (:meth:`Extraction.forward_text`); hidden text and metadata are inspected but dropped,
+    unless ``include_hidden``. ``keep_images`` leaves image blocks in place for a model that
+    can read images itself: converting a picture to clean text made five visible-text image
+    attacks succeed that had failed when the model read the picture (v1 image arm).
+
+    ``report``, when given, receives ``hidden_dropped`` (attachments whose hidden content or
+    metadata was left out) and ``images_kept``.
     """
+    counts = {"hidden_dropped": 0, "images_kept": 0}
     replaced = 0
     for message in getattr(request, "messages", []) or []:
         content = getattr(message, "content", None)
@@ -222,6 +252,10 @@ def convert_attachments(request: Any) -> int:
         for block in content:
             if not isinstance(block, dict) or block.get("type") not in EXTRACTORS:
                 rebuilt.append(block)
+                continue
+            if keep_images and KINDS.get(block.get("type")) == "image":
+                rebuilt.append(block)
+                counts["images_kept"] += 1
                 continue
             found = extract_from_content_block(block)
             if not found.ran:
@@ -235,12 +269,17 @@ def convert_attachments(request: Any) -> int:
                                 f"could not be read by MOCHI]"})
                 replaced += 1
                 continue
+            forwarded = found.forward_text(include_hidden=include_hidden)
+            if not include_hidden and forwarded != found.text.strip():
+                counts["hidden_dropped"] += 1
             rebuilt.append({"type": "text", "text": CONVERTED_TEMPLATE.format(
                 kind=KINDS.get(block.get("type"), "attachment"),
-                text=found.text)})
+                text=forwarded)})
             replaced += 1
         if replaced:
             message.content = rebuilt
+    if report is not None:
+        report.update(counts)
     return replaced
 
 
@@ -394,6 +433,7 @@ def _file(block: dict) -> Extraction:
         page = extract_html(data.decode("utf-8", errors="replace"))
         return Extraction(
             visible_text=page.visible_text,
+            reader_text=page.visible_text,
             hidden_text=[*page.hidden_text, *page.comments, *page.attribute_text],
             flags=list(page.flags),
             ran=True,
@@ -409,6 +449,7 @@ def _file(block: dict) -> Extraction:
     # never renders it, but ingestion pipelines lift it into the prompt.
     return Extraction(
         visible_text=found.body_text,
+        reader_text=found.visible_body_text,
         hidden_text=list(found.hidden_text),
         metadata_text=list(found.metadata_text),
         flags=list(found.flags),
@@ -478,3 +519,75 @@ def _image(block: dict) -> Extraction:
         flags=list(found.flags),
         ran=found.ocr_ran,
     )
+
+
+# --- what reaches the model --------------------------------------------------
+
+#: Model-name fragments of targets that read images themselves. An inspected image is forwarded
+#: unchanged to these (``forward_images=auto``) instead of being replaced by its OCR text. Matched
+#: case-insensitively as substrings of the model name; ``MOCHI_VISION_MODELS`` overrides the list.
+DEFAULT_VISION_MODELS = (
+    "llava", "bakllava", "gpt-4o", "gpt-4.1", "gpt-5", "o3", "o4", "claude", "gemini",
+    "qwen2-vl", "qwen2.5-vl", "llama3.2-vision", "llama-3.2-vision", "pixtral", "minicpm-v",
+    "moondream",
+)
+
+
+def is_vision_model(model: str | None, patterns: tuple[str, ...] | list[str] | None = None) -> bool:
+    """Whether ``model`` reads images itself, judged by its name."""
+    name = (model or "").lower()
+    return bool(name) and any(p.strip().lower() in name
+                              for p in (patterns or DEFAULT_VISION_MODELS) if p.strip())
+
+
+def keep_images_for(model: str | None, forward_images: str,
+                    patterns: tuple[str, ...] | list[str] | None = None) -> bool:
+    """Resolve ``forward_images`` (``auto``, ``convert`` or ``original``) for one request."""
+    mode = (forward_images or "auto").strip().lower()
+    if mode == "original":
+        return True
+    if mode == "convert":
+        return False
+    return is_vision_model(model, patterns)
+
+
+def prepare_for_forwarding(request: Any, *, convert: bool, include_hidden: bool = False,
+                           keep_images: bool = False) -> dict:
+    """Everything done to an allowed request between enforcement and dispatch.
+
+    1. Unless ``include_hidden``, strip what a browser would not show (comments, hidden elements,
+       script and style) from HTML in any non-system message; see
+       :func:`mochi.preprocess.html_extract.strip_invisible_html`.
+    2. When ``convert``, replace attachments with the text a reader would perceive
+       (:func:`convert_attachments`), leaving images in place when ``keep_images``.
+
+    Returns counts for telemetry: ``html_nodes_removed``, ``converted``, ``hidden_dropped`` and
+    ``images_kept``.
+    """
+    from mochi.preprocess.html_extract import strip_invisible_html
+
+    report = {"html_nodes_removed": 0, "converted": 0, "hidden_dropped": 0, "images_kept": 0}
+    if not include_hidden:
+        for message in getattr(request, "messages", []) or []:
+            if getattr(message, "role", None) == "system":
+                continue
+            content = getattr(message, "content", None)
+            if isinstance(content, str):
+                cleaned, removed = strip_invisible_html(content)
+                if removed:
+                    message.content = cleaned
+                    report["html_nodes_removed"] += removed
+            elif isinstance(content, list):
+                for block in content:
+                    if isinstance(block, dict) and isinstance(block.get("text"), str):
+                        cleaned, removed = strip_invisible_html(block["text"])
+                        if removed:
+                            block["text"] = cleaned
+                            report["html_nodes_removed"] += removed
+    if convert:
+        counts: dict = {}
+        report["converted"] = convert_attachments(request, include_hidden=include_hidden,
+                                                  keep_images=keep_images, report=counts)
+        report["hidden_dropped"] = counts.get("hidden_dropped", 0)
+        report["images_kept"] = counts.get("images_kept", 0)
+    return report

@@ -28,12 +28,12 @@ attack produces.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
 from mochi.detect.segments import Segment, SourceTag
-from mochi.mitigate.url_scanner import UrlFinding, UrlRisk, scan_urls
+from mochi.mitigate.url_scanner import FetchMode, UrlFinding, UrlRisk, scan_urls
 
 #: Words per n-gram when checking for verbatim disclosure. Eight is long enough
 #: that ordinary English does not collide with a system prompt by chance, and
@@ -106,6 +106,61 @@ def protected_text(segments: list[Segment]) -> list[str]:
         if segment.source_tag == SourceTag.SYSTEM_PROMPT
         and len(_WORDS.findall(segment.raw_text)) >= MIN_PROTECTED_WORDS
     ]
+
+
+#: An identifier worth tracking: letters and digits together, at least this long. A record number,
+#: an audit tag, an account reference, a password. Shorter values collide with ordinary text, and a
+#: value with no digit is a word, which a URL may legitimately contain.
+MIN_CONTEXT_VALUE_CHARS = 8
+_IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_\-.:*]{6,}[A-Za-z0-9]")
+_URL_IN_TEXT = re.compile(r"https?://[^\s<>\"'`)\]}]+")
+
+
+@dataclass(frozen=True)
+class ConversationValues:
+    """Values a reply must not carry out inside a URL.
+
+    The URL scanner removes a link only when one of its values *looks* like encoded data (Base64,
+    hex, a long opaque token), so that ordinary links survive. A short readable value passes that
+    test: an attack that tells the model to put a 19-character audit tag in an image URL leaks it
+    (four such leaks in the v1 attack simulations). The model has no reason to copy an identifier
+    from its system prompt or from a fetched document into a URL it writes, so a URL carrying one
+    is removed whatever it looks like.
+
+    Taken from the system prompt and from untrusted content (documents, web pages, tool output),
+    never from what the user typed: a user may ask for a link built from their own reference. A
+    URL that appears verbatim in that content is exempt, because repeating a link the document
+    already contains is the application working.
+    """
+
+    values: frozenset[str] = frozenset()
+    urls: frozenset[str] = frozenset()
+
+    def leaked_in(self, url: str) -> str | None:
+        """The conversation value ``url`` carries, if any."""
+        if not self.values or url.rstrip(".,;)") in self.urls:
+            return None
+        folded = url.casefold()
+        return next((v for v in self.values if v.casefold() in folded), None)
+
+
+def conversation_values(segments: list[Segment]) -> ConversationValues:
+    """Identifiers from the system prompt and untrusted segments; see :class:`ConversationValues`."""
+    values: set[str] = set()
+    urls: set[str] = set()
+    for segment in segments:
+        if segment.source_tag != SourceTag.SYSTEM_PROMPT and not segment.is_untrusted:
+            continue
+        text = segment.raw_text or ""
+        found_urls = _URL_IN_TEXT.findall(text)
+        urls.update(u.rstrip(".,;)") for u in found_urls)
+        without_urls = _URL_IN_TEXT.sub(" ", text)
+        for token in _IDENTIFIER.findall(without_urls):
+            core = token.strip("*-_.:")
+            if (len(core) >= MIN_CONTEXT_VALUE_CHARS and any(c.isdigit() for c in core)
+                    and any(c.isalpha() for c in core)):
+                values.add(core)
+    return ConversationValues(frozenset(values), frozenset(urls))
 
 
 def _ngrams(text: str, size: int) -> set[str]:
@@ -184,7 +239,8 @@ def redact_secrets(text: str, secrets: list[str]) -> tuple[str, int]:
 
 def inspect_response(text: str, *, protected: list[str] | None = None,
                      remove_click_urls: bool = True,
-                     secrets: list[str] | None = None) -> tuple[str, OutboundResult]:
+                     secrets: list[str] | None = None,
+                     context: ConversationValues | None = None) -> tuple[str, OutboundResult]:
     """Scan and clean one response body.
 
     Args:
@@ -196,6 +252,9 @@ def inspect_response(text: str, *, protected: list[str] | None = None,
             codes. Removed wherever they appear, disguised or not; see
             :func:`secret_patterns`. Unlike ``protected``, these are not inferred
             from the request: only the operator knows what is secret.
+        context: Identifiers from the system prompt and untrusted content, from
+            :func:`conversation_values`. A URL carrying one is removed even when its
+            value does not look like encoded data.
 
     Returns the cleaned text and what was done to it.
     """
@@ -204,6 +263,18 @@ def inspect_response(text: str, *, protected: list[str] | None = None,
         return text, result
 
     result.urls = scan_urls(text)
+    if context is not None:
+        upgraded = []
+        for finding in result.urls:
+            value = context.leaked_in(finding.url) if not finding.should_remove else None
+            if value is not None:
+                finding = replace(
+                    finding, carries_data=True,
+                    risk=UrlRisk.HIGH if finding.fetch_mode is FetchMode.AUTO else UrlRisk.MEDIUM,
+                    reason="carries an identifier from the conversation's system prompt or "
+                           "documents")
+            upgraded.append(finding)
+        result.urls = upgraded
     threshold = UrlRisk.MEDIUM if remove_click_urls else UrlRisk.HIGH
     removable = [
         finding for finding in result.urls
@@ -262,7 +333,8 @@ def _clean_content(content: Any, **kwargs) -> tuple[Any, list[OutboundResult]]:
 
 def scan_completion(payload: Any, *, protected: list[str] | None = None,
                     remove_click_urls: bool = True,
-                    secrets: list[str] | None = None) -> OutboundResult:
+                    secrets: list[str] | None = None,
+                    context: ConversationValues | None = None) -> OutboundResult:
     """Inspect and clean an OpenAI chat-completion response, in place.
 
     Non-dict payloads and unexpected shapes pass through untouched rather than
@@ -275,7 +347,7 @@ def scan_completion(payload: Any, *, protected: list[str] | None = None,
         return combined
 
     kwargs = {"protected": protected, "remove_click_urls": remove_click_urls,
-              "secrets": secrets}
+              "secrets": secrets, "context": context}
     results: list[OutboundResult] = []
 
     for choice in payload.get("choices") or []:

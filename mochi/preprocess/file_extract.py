@@ -45,6 +45,11 @@ class FileExtraction:
     Also in ``body_text``; listed again so it can be scored alone."""
     metadata_text: list[str] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
+    visible_body_text: str | None = None
+    """``body_text`` without the characters a reader cannot see. What a person reading the PDF
+    perceives, and so what is forwarded to the model when hidden content is not (see
+    ``mochi.preprocess.extract.Extraction.reader_text``). ``None`` for formats without a
+    hidden-text channel, where the body is all visible."""
     page_count: int | None = None
     flags: list[str] = field(default_factory=list)
     error: str | None = None
@@ -108,12 +113,17 @@ def extract_pdf(data: bytes, *, max_pages: int | None = None) -> FileExtraction:
             result.body_text = "\n".join(
                 (page.extract_text() or "") for page in pages
             ).strip()
+            visible_pages = []
             for page in pages:
                 hidden = page.filter(
                     lambda obj: obj.get("object_type") != "char" or _invisible(obj)
                 ).extract_text() or ""
                 if hidden.strip():
                     result.hidden_text.append(hidden.strip())
+                visible_pages.append(page.filter(
+                    lambda obj: obj.get("object_type") != "char" or not _invisible(obj)
+                ).extract_text() or "")
+            result.visible_body_text = "\n".join(visible_pages).strip()
 
             raw_metadata = dict(pdf.metadata or {})
     except Exception as exc:  # pdfplumber raises a wide range on malformed input

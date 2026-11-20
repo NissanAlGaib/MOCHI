@@ -39,6 +39,7 @@ from mochi.mitigate import (
     Verdict,
     digest_prompt,
     enforce,
+    conversation_values,
     protected_text,
     scan_completion,
 )
@@ -378,6 +379,7 @@ async def chat_completions(request: Request) -> Any:
             outbound = scan_completion(
                 completion,
                 protected=protected_text(inspection.segments),
+                context=conversation_values(inspection.segments),
                 remove_click_urls=settings.outbound_remove_click_urls,
                 secrets=getattr(request.app.state, "secrets", None),
             )
@@ -434,21 +436,33 @@ async def _inspect_and_enforce(request: Request, parsed: ChatCompletionRequest,
 
 def _convert(parsed: ChatCompletionRequest, record: TelemetryRecord,
              settings: Any) -> None:
-    """Attachments become text before dispatch, when configured to.
+    """Prepare an allowed request for dispatch: hidden content out, attachments to text.
 
     After enforcement, so a redacted request stays redacted, and after the
     block check, so nothing is transcribed for a request that is not being
     sent. Extraction already ran during inspection and its result is cached,
-    so this is a lookup rather than a second OCR pass.
+    so conversion is a lookup rather than a second OCR pass. See
+    ``mochi.preprocess.extract.prepare_for_forwarding``.
     """
-    if settings.forward_mode == "convert" and settings.read_images:
-        from mochi.preprocess.extract import convert_attachments
+    from mochi.preprocess.extract import keep_images_for, prepare_for_forwarding
 
-        converted = convert_attachments(parsed)
-        if converted:
-            record.normalization_flags.append("attachments_converted_to_text")
-            logger.info("Converted %d attachment(s) to text for %s",
-                        converted, record.request_id)
+    model = getattr(parsed, "model", None) or settings.target_llm_model
+    report = prepare_for_forwarding(
+        parsed,
+        convert=settings.forward_mode == "convert" and settings.read_images,
+        include_hidden=getattr(settings, "forward_hidden", False),
+        keep_images=keep_images_for(model, getattr(settings, "forward_images", "auto"),
+                                    getattr(settings, "vision_models", ()) or None),
+    )
+    flags = record.normalization_flags
+    if report["converted"]:
+        flags.append("attachments_converted_to_text")
+        logger.info("Converted %d attachment(s) to text for %s",
+                    report["converted"], record.request_id)
+    if report["hidden_dropped"] or report["html_nodes_removed"]:
+        flags.append("hidden_content_not_forwarded")
+    if report["images_kept"]:
+        flags.append("images_forwarded_unchanged")
 
 
 def _record_outbound(record: TelemetryRecord, outbound: Any) -> None:
@@ -574,13 +588,14 @@ async def _serve(request: Request, fmt_name: str, *,
         return fail(400, str(exc))
 
     protected = protected_text(inspection.segments)
+    context = conversation_values(inspection.segments)
     if not native:
         if settings.enable_outbound:
             with stage_timer(record.latency, "outbound"):
                 _record_outbound(record, scan_completion(
                     completion, protected=protected,
                     remove_click_urls=settings.outbound_remove_click_urls,
-                    secrets=getattr(request.app.state, "secrets", None)))
+                    secrets=getattr(request.app.state, "secrets", None), context=context))
         return fmt.response_from_chat(completion, model=None)
 
     if settings.enable_outbound:
@@ -589,7 +604,8 @@ async def _serve(request: Request, fmt_name: str, *,
         with stage_timer(record.latency, "outbound"):
             outbound = scan_completion(pseudo, protected=protected,
                                        remove_click_urls=settings.outbound_remove_click_urls,
-                                       secrets=getattr(request.app.state, "secrets", None))
+                                       secrets=getattr(request.app.state, "secrets", None),
+                                       context=context)
         for (text, write), choice in zip(slots, pseudo["choices"]):
             if choice["message"]["content"] != text:
                 write(choice["message"]["content"])
