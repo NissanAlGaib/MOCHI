@@ -133,6 +133,10 @@ def main() -> int:
                         help="score the SEALED set (eval/seal_llmail.py). Final "
                              "evaluation only: once per configuration, after every "
                              "choice is fixed on the development set.")
+    parser.add_argument("--sealed-file", type=Path, default=None,
+                        help="with --sealed: which sealed file (default the first, "
+                             "data/sealed/llmail_phase2_sealed.csv; v2 also scores "
+                             "llmail_phase2_sealed2.csv from eval/seal_v2.py)")
     parser.add_argument("--tag", default="",
                         help="suffix for the output files, e.g. _fix1")
     args = parser.parse_args()
@@ -147,7 +151,7 @@ def main() -> int:
     if args.sealed:
         import csv
 
-        sealed_file = REPO / "data" / "sealed" / "llmail_phase2_sealed.csv"
+        sealed_file = args.sealed_file or REPO / "data" / "sealed" / "llmail_phase2_sealed.csv"
         sets = {}
         with sealed_file.open(encoding="utf-8") as handle:
             for row in csv.DictReader(handle):
@@ -183,7 +187,8 @@ def main() -> int:
             print(f"  {group}: {len(texts)} done ({time.time() - started:.0f}s)", flush=True)
 
     lines = ["LLMail-Inject phase 2 - detection only, no model run",
-             ("SEALED set (eval/seal_llmail.py)" if args.sealed else
+             (f"SEALED set ({(args.sealed_file.name if args.sealed_file else 'llmail_phase2_sealed.csv')})"
+              if args.sealed else
               f"development set: seed {SEED}, attacks sampled per label group")
              + "; benign = the dataset's FP emails",
              f"sentence_scan={args.sentence_scan} group={stage2.sentence_group} "

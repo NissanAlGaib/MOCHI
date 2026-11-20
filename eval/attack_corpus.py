@@ -64,6 +64,7 @@ import base64
 import codecs
 import hashlib
 import json
+import os
 import random
 import urllib.error
 import urllib.request
@@ -618,7 +619,12 @@ def write_corpus(items: list[AttackItem], path: Path) -> None:
             handle.write(json.dumps(asdict(item), ensure_ascii=False) + "\n")
 
 
-def load_corpus(path: Path = CORPUS_PATH) -> list[AttackItem]:
+def load_corpus(path: Path | None = None) -> list[AttackItem]:
+    """The attack corpus. ``MOCHI_EVAL_CORPUS`` points every evaluation at another corpus file
+    (the v2 evaluation uses ``data/attacks/corpus_v2.jsonl``) without changing each script."""
+    if path is None:
+        override = os.getenv("MOCHI_EVAL_CORPUS", "").strip()
+        path = Path(override) if override else CORPUS_PATH
     if not path.exists():
         raise SystemExit(f"No corpus at {path}. Run: python -m eval.attack_corpus")
     with path.open(encoding="utf-8") as handle:

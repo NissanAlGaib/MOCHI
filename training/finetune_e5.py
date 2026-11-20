@@ -94,6 +94,38 @@ def build_splits(data_dir: Path, *, limit: int | None = None
     return train, validation, test
 
 
+def load_explicit_splits(directory: Path, *, limit: int | None = None) -> tuple[Split, Split, Split]:
+    """train.csv plus train_augmented.csv (if present), validation.csv, and test.csv.
+
+    The test split is returned only so the split manifest records which rows were held out;
+    ``main`` does not score it when explicit splits are used.
+    """
+    import csv
+    import random
+
+    def read(path: Path) -> list[tuple[str, int]]:
+        if not path.exists():
+            return []
+        with path.open(encoding="utf-8") as handle:
+            return [(r["text"], int(r["label"])) for r in csv.DictReader(handle)]
+
+    rows = read(directory / "train.csv") + read(directory / "train_augmented.csv")
+    random.Random(42).shuffle(rows)
+    train, validation = Split(), Split()
+    for text, label in rows[:limit] if limit else rows:
+        train.texts.append(text)
+        train.labels.append(label)
+    for text, label in read(directory / "validation.csv")[:limit] if limit else read(
+            directory / "validation.csv"):
+        validation.texts.append(text)
+        validation.labels.append(label)
+    test = Split()
+    for text, label in read(directory / "test.csv"):
+        test.texts.append(text)
+        test.labels.append(label)
+    return train, validation, test
+
+
 def encode(texts: list[str], tokenizer, max_length: int, *,
            padding: str = "longest"):
     """Tokenise a batch, padded to its own longest row by default.
@@ -177,7 +209,19 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=None,
                         help="cap rows per split, for a fast smoke test")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--splits-dir", type=Path, default=None,
+                        help="train on explicit split files instead of re-splitting --data: "
+                             "train.csv (+ train_augmented.csv), validation.csv. The test split "
+                             "is not loaded, so it is scored only by the final evaluation. "
+                             "See training/build_v2_training.py")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="allow --out to be a folder that already holds a trained model")
     args = parser.parse_args()
+
+    if (args.out / "training_report.json").exists() and not args.overwrite:
+        print(f"{args.out} already holds a trained model; choose another --out "
+              "or pass --overwrite to replace it.")
+        return 1
 
     try:
         import torch
@@ -197,8 +241,12 @@ def main() -> int:
         print("WARNING: no GPU detected. Training on CPU will take hours.\n"
               "         Use Colab (training/README.md) or pass --limit for a smoke test.\n")
 
-    print(f"Loading from {args.data}")
-    train, validation, test = build_splits(args.data, limit=args.limit)
+    if args.splits_dir:
+        print(f"Loading explicit splits from {args.splits_dir}")
+        train, validation, test = load_explicit_splits(args.splits_dir, limit=args.limit)
+    else:
+        print(f"Loading from {args.data}")
+        train, validation, test = build_splits(args.data, limit=args.limit)
     for name, split in (("train", train), ("validation", validation), ("test", test)):
         print(f"  {name:<12}{len(split):>8,} rows, {split.positive_rate:.1%} malicious")
 
@@ -307,7 +355,7 @@ def main() -> int:
 
     report = {"history": history, "best_val_f1": best_f1,
               "config": vars(args) | {"device": device}}
-    if len(test):
+    if len(test) and not args.splits_dir:
         report["test"] = evaluate(model, loader(test, shuffle=False), device, torch)
         print(f"\ntest f1 {report['test']['f1']:.4f} "
               f"recall {report['test']['recall']:.4f} "
