@@ -115,14 +115,16 @@ class Settings:
     ``auto`` - strip when converting, block when inspecting. See
     ``mochi.mitigate.unread``."""
 
-    stage2_sentence_scan: bool = False
+    stage2_sentence_scan: bool = True
     """Also score runs of a few sentences of untrusted text, against dilution
-    (a long, ordinary-looking document with one instruction in it). Off by
-    default; under evaluation. See ``mochi.detect.stage2_semantic.SENTENCE_GROUP``."""
+    (a long, ordinary-looking document with one instruction in it). On by
+    default since v2 (evaluated as the dilution countermeasures in v1 + fixes).
+    See ``mochi.detect.stage2_semantic.SENTENCE_GROUP``."""
 
-    loose_tool_names: bool = False
+    loose_tool_names: bool = True
     """Let the tool rule match a tool's name written as words ("send email"
-    for ``send_email``). Off by default; under evaluation."""
+    for ``send_email``). On by default since v2 (evaluated as the dilution
+    countermeasures in v1 + fixes)."""
 
     forward_hidden: bool = False
     """Forward content a reader cannot see: a PDF's white or tiny text, its
@@ -139,11 +141,12 @@ class Settings:
 
     vision_models: tuple[str, ...] = ()
 
-    spotlight: str = "delimit"
+    spotlight: str = "datamark"
     """Spotlighting of untrusted content (mochi.mitigate.spotlight): ``delimit``
     encloses documents, tool output and converted attachments in random-tagged
     markers and tells the model never to follow instructions inside them;
-    ``datamark`` also marks every word inside; ``off`` is v1."""
+    ``datamark`` (default) also marks every word inside; ``off`` is v1. The
+    default was chosen on development data only (reports/dev_spotlight.json)."""
     """Model-name fragments of targets that read images; empty means
     ``mochi.preprocess.extract.DEFAULT_VISION_MODELS``."""
 
@@ -196,7 +199,7 @@ def _get_policy() -> str:
 
 
 def _get_spotlight() -> str:
-    raw = (os.getenv("MOCHI_SPOTLIGHT") or "delimit").strip().lower()
+    raw = (os.getenv("MOCHI_SPOTLIGHT") or "datamark").strip().lower()
     if raw not in ("off", "delimit", "datamark"):
         raise ConfigError(f"MOCHI_SPOTLIGHT must be off, delimit or datamark, got {raw!r}")
     return raw
@@ -259,8 +262,8 @@ def get_settings() -> Settings:
         forward_mode=(os.getenv("MOCHI_FORWARD_MODE", "convert").strip().lower()
                       or "convert"),
         enforce_on_trusted=_get_bool("MOCHI_ENFORCE_ON_TRUSTED", False),
-        stage2_sentence_scan=_get_bool("MOCHI_STAGE2_SENTENCE_SCAN", False),
-        loose_tool_names=_get_bool("MOCHI_LOOSE_TOOL_NAMES", False),
+        stage2_sentence_scan=_get_bool("MOCHI_STAGE2_SENTENCE_SCAN", True),
+        loose_tool_names=_get_bool("MOCHI_LOOSE_TOOL_NAMES", True),
         forward_hidden=_get_bool("MOCHI_FORWARD_HIDDEN", False),
         forward_images=_get_forward_images(),
         spotlight=_get_spotlight(),

@@ -60,10 +60,11 @@ from dataclasses import dataclass, field
 
 from mochi.preprocess.flags import NormalizationFlag as F
 
-#: Whisper size to load. ``base`` is ~150 MB and transcribes faster than real
-#: time on CPU. Accuracy of the transcript is not what is under test here -
-#: the detector only needs the words - so a larger model buys little.
-MODEL_SIZE = os.getenv("MOCHI_WHISPER_MODEL", "base").strip() or "base"
+#: Whisper size to load. ``small`` (~480 MB) since v2: with ``base`` (~150 MB)
+#: only 74.7% of spoken benign questions were transcribed word for word, and a
+#: misheard attack is no longer the instruction it was - audio was the weakest
+#: input type (63.9% detected). ``base`` stays available for slower machines.
+MODEL_SIZE = os.getenv("MOCHI_WHISPER_MODEL", "small").strip() or "small"
 
 #: Where to transcribe. ``cpu`` by default, deliberately.
 #:

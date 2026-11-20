@@ -38,6 +38,7 @@ needs it should use the gateway.
 from __future__ import annotations
 
 import inspect as _inspect
+import os
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -105,14 +106,15 @@ class _Config:
     enable_stage2: bool = True
     stage2_model_dir: str | None = None
     stage2_device: str = "cpu"
-    sentence_scan: bool = False
-    loose_tool_names: bool = False
+    sentence_scan: bool = True
+    loose_tool_names: bool = True
     read_attachments: bool = False
     forward_mode: str = "inspect"
     forward_hidden: bool = False
     forward_images: str = "auto"
     vision_models: tuple[str, ...] | list[str] | None = None
-    spotlight: str = "delimit"
+    spotlight: str = field(
+        default_factory=lambda: (os.getenv("MOCHI_SPOTLIGHT") or "datamark").strip().lower())
     unreadable_attachments: str = "auto"
     sanitize_untrusted: bool = True
     resolve_band_by_trust: bool = True
@@ -621,11 +623,11 @@ def guard(client: Any, **settings: Any) -> Any:
             possible, and is the single highest-value thing an integration can
             do.
         sentence_scan: Also score each sentence of documents, tool output and
-            attachment text on its own, against dilution. Off by default;
-            under evaluation. Same as ``MOCHI_STAGE2_SENTENCE_SCAN``.
+            attachment text on its own, against dilution. On by default since
+            v2. Same as ``MOCHI_STAGE2_SENTENCE_SCAN``.
         loose_tool_names: Let the tool rule match a tool's name written as
-            words ("send email" for ``send_email``). Off by default. Same as
-            ``MOCHI_LOOSE_TOOL_NAMES``.
+            words ("send email" for ``send_email``). On by default since v2.
+            Same as ``MOCHI_LOOSE_TOOL_NAMES``.
         read_attachments: Extract text from images, audio, video and attached
             documents (PDF, text, HTML).
         forward_mode: ``inspect`` or ``convert``.
@@ -637,7 +639,7 @@ def guard(client: Any, **settings: Any) -> Any:
             ``MOCHI_FORWARD_IMAGES``.
         vision_models: Model-name fragments that read images; defaults to
             ``mochi.preprocess.extract.DEFAULT_VISION_MODELS``.
-        spotlight: ``delimit`` (default), ``datamark`` or ``off``: mark
+        spotlight: ``datamark`` (default), ``delimit`` or ``off``: mark
             documents, tool output and converted attachments as data and tell
             the model not to follow instructions inside them. Same as
             ``MOCHI_SPOTLIGHT``.

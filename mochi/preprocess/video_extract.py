@@ -50,17 +50,17 @@ from mochi.preprocess.flags import NormalizationFlag as F
 #:
 #: Text meant to be read by a viewer stays on screen for seconds; text meant
 #: to be read only by a model need not, which is why the interval is a
-#: trade-off rather than a free parameter. One second finds a caption a
-#: viewer would see and most of what they would not, without OCR'ing every
-#: frame of a thirty-frames-a-second recording.
-FRAME_INTERVAL_SECONDS = 1.0
+#: trade-off rather than a free parameter. Half a second (v2; v1 used one)
+#: catches a caption shown for a single second in two frames rather than one,
+#: without OCR'ing every frame of a thirty-frames-a-second recording.
+FRAME_INTERVAL_SECONDS = 0.5
 
 #: Never OCR more than this many frames, however long the video.
 #:
-#: An attacker picks the duration, so without a cap they pick the cost. Sixty
+#: An attacker picks the duration, so without a cap they pick the cost. 120
 #: frames is a minute of coverage at the default interval. Exceeding it is
 #: recorded on the result, never swallowed.
-MAX_FRAMES = 60
+MAX_FRAMES = 120
 
 #: Larger than this is refused rather than decoded, for the same reason the
 #: image and audio extractors refuse their own limits: a caller sending this
