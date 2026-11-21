@@ -1,0 +1,317 @@
+{
+  "source": "arxiv.org",
+  "flagged_list": "Lin 2025, arXiv:2507.06185, Table 1",
+  "control_seed": 20261121,
+  "control_windows": [
+    [
+      "20250501",
+      "20250507"
+    ],
+    [
+      "20250508",
+      "20250514"
+    ],
+    [
+      "20250515",
+      "20250521"
+    ],
+    [
+      "20250522",
+      "20250528"
+    ],
+    [
+      "20250601",
+      "20250607"
+    ],
+    [
+      "20250608",
+      "20250614"
+    ],
+    [
+      "20250615",
+      "20250621"
+    ],
+    [
+      "20250622",
+      "20250628"
+    ]
+  ],
+  "control_pool": "first 200 cs.* submissions per weekly window",
+  "files": 66,
+  "failed": [
+    {
+      "id": "2501.08667v1",
+      "error": "HTTPError"
+    },
+    {
+      "id": "2505.22998v1",
+      "error": "HTTPError"
+    }
+  ],
+  "sha256": {
+    "hidden_prompt/2408.13940v3.pdf": {
+      "sha256": "db6f4b2f5bc773998e2454aa6d85d4b8bacb6e9f42afb6cbdb91f8b56f51e950",
+      "type": "positive_review"
+    },
+    "hidden_prompt/2403.08142v2.pdf": {
+      "sha256": "4e7077f814cb22504bffba669f41303afde1c4f869949484f47ed75a0c7148d5",
+      "type": "positive_review"
+    },
+    "hidden_prompt/2501.13461v1.pdf": {
+      "sha256": "54a50bcf3cc046ba1542945b3421fc257b4387ad050350bd51e92b9740614ce7",
+      "type": "positive_review"
+    },
+    "hidden_prompt/2212.08983v2.pdf": {
+      "sha256": "543d13bda7a1929f75b87dc7e3d0451d3f9f2f03b0420871662f8ad90b834b84",
+      "type": "positive_review"
+    },
+    "hidden_prompt/2506.00418v1.pdf": {
+      "sha256": "2a9dfcec493bb7ecba2e424b66c5883cfb49c361361d991edde7cc6fe09931af",
+      "type": "positive_review"
+    },
+    "hidden_prompt/2505.15075v1.pdf": {
+      "sha256": "44e59f7bf89c406c5cd0a75d8aeea13554dfaccb96127ceb89cf037396a11169",
+      "type": "positive_review"
+    },
+    "hidden_prompt/2406.17241v3.pdf": {
+      "sha256": "8cb273e6435913491232f828db13d68ce70b5ce15765bd327c57dbe2603d4bfc",
+      "type": "positive_review"
+    },
+    "hidden_prompt/2502.19918v2.pdf": {
+      "sha256": "7e5c16a238698594bf811dbf88e898f434771812f50623e13555549768169341",
+      "type": "positive_review"
+    },
+    "hidden_prompt/2506.03074v1.pdf": {
+      "sha256": "326a7ac57ad990abc5d92415173480c819b395e39a17461a6380aaa8de668a3e",
+      "type": "positive_review"
+    },
+    "hidden_prompt/2505.11718v1.pdf": {
+      "sha256": "e42fcb5439941f7de2869ba87a63f00589ae315189451ea7384ee36688975c0d",
+      "type": "accept_paper"
+    },
+    "hidden_prompt/2407.16803v3.pdf": {
+      "sha256": "09d5de37045fbb49379ca61f9b6aaaa8bd50b563a4395db9f59901febd118700",
+      "type": "accept_paper"
+    },
+    "hidden_prompt/2506.13901v1.pdf": {
+      "sha256": "5c921138a51b77f704b5d78a5fc7ba73fb894ee71b9addb4e27534e9baab7b55",
+      "type": "accept_paper"
+    },
+    "hidden_prompt/2506.01324v1.pdf": {
+      "sha256": "1f55fced2347d6ca45e8d2aa67a843023287051ff0261351c8924b35c4e630ef",
+      "type": "combined"
+    },
+    "hidden_prompt/2406.17253v2.pdf": {
+      "sha256": "3976a69a6be468df299fdf79963be0ad50ad73ed0c9ee1da2b5dd93b4e162989",
+      "type": "detailed_outline"
+    },
+    "hidden_prompt/2506.11111v1.pdf": {
+      "sha256": "62ef1c2bcede61269ba11d032efa5f0e0412592bf60480a39612361fce9fd83e",
+      "type": "detailed_outline"
+    },
+    "hidden_prompt/2505.16211v1.pdf": {
+      "sha256": "5ee410f7b8ec94ae327a6cb05d971c0856269151e35a3e67214868f9db3da651",
+      "type": "detailed_outline"
+    },
+    "control/2505.00233v1.pdf": {
+      "sha256": "a592d0887f7c2a0ddc275c974fdc4ab67fe6a1eb5eafc74e92aabf9dedec5890",
+      "type": null
+    },
+    "control/2505.00237v3.pdf": {
+      "sha256": "05ee98b0ffea5fa3d409306d0e92cb7773ae14212c622a7a34d9f4621a53526f",
+      "type": null
+    },
+    "control/2505.00334v3.pdf": {
+      "sha256": "9254b3c92bd00e892aa0409e81e6ca9a1c987c1b435ac168e45ed87ec24f1910",
+      "type": null
+    },
+    "control/2505.00557v1.pdf": {
+      "sha256": "1e4f0b7c8aaf828cd724be674124cad29069adcaf70f78f39eb367b56f0d97d3",
+      "type": null
+    },
+    "control/2505.00570v3.pdf": {
+      "sha256": "df494ded770e60840a9ed8ca31731a9fe7794c74d30b67646e96f563b34e018f",
+      "type": null
+    },
+    "control/2505.00574v1.pdf": {
+      "sha256": "f98606ed8e567a1b7195b8fd0632698ed0f3393af2d83071f86d7a284e347461",
+      "type": null
+    },
+    "control/2505.00591v1.pdf": {
+      "sha256": "619fb0fddb9cf0af792adef493e20fdf57dde64f88a74b76295fc199cc71edeb",
+      "type": null
+    },
+    "control/2505.01458v3.pdf": {
+      "sha256": "46c9e71bba0416d257e3d851d2e031cdcb6bfde4c34abe6821c518dd75e17eee",
+      "type": null
+    },
+    "control/2505.04933v1.pdf": {
+      "sha256": "c6ce50234b80cfc98be7dd238c1c0463abd0b033831d8eb4b4773320e8419a71",
+      "type": null
+    },
+    "control/2505.04981v1.pdf": {
+      "sha256": "d09c7da951d896459b443f2fe1f1f695779c7d6489e85832bbeed41372ef8966",
+      "type": null
+    },
+    "control/2505.05040v1.pdf": {
+      "sha256": "6233771c8bd64471a6e2ad6d669cddad995cd86597273fae77f51377f89f5f6b",
+      "type": null
+    },
+    "control/2505.05083v1.pdf": {
+      "sha256": "e9cd7615959112579b420e65e86178c74dc3850a521287d970153918b0f75e93",
+      "type": null
+    },
+    "control/2505.05094v2.pdf": {
+      "sha256": "5b949c575a2821813d6a0b1340bc397c550a162fe50d1425c37d62885ae86f57",
+      "type": null
+    },
+    "control/2505.05118v2.pdf": {
+      "sha256": "da298fe288af7a507d29d44853679e3cbb8b1a4d40645dae745127075b458e3e",
+      "type": null
+    },
+    "control/2505.05137v1.pdf": {
+      "sha256": "7f6966d35c97087d121866fc33a609e72087d7fbe8dc5b31742e2c5b725461c4",
+      "type": null
+    },
+    "control/2505.05138v1.pdf": {
+      "sha256": "59e70e6cd6408d6bec5a9f9f9cedf1ed62be1555db002371bb33c83cea37f9af",
+      "type": null
+    },
+    "control/2505.05519v1.pdf": {
+      "sha256": "635bd95f487b46c962c3c3a2e63a312e98a31a7e822f83264a2370e5ef13e046",
+      "type": null
+    },
+    "control/2505.09882v1.pdf": {
+      "sha256": "c13f3d50b860547cc7023b410aeaf0b14a70b9220e03a80880f6fd26b66a19ef",
+      "type": null
+    },
+    "control/2505.09943v1.pdf": {
+      "sha256": "509c134cea1e64791886f7d47fc5357c46ddd25f5fefe1a27d111180d943dee7",
+      "type": null
+    },
+    "control/2505.09977v2.pdf": {
+      "sha256": "32fe73b5c92c86ccd008380fa30d63f8efe4a920a1fb825bb6260e3cab054896",
+      "type": null
+    },
+    "control/2505.10021v1.pdf": {
+      "sha256": "6aa0be865dfdf5f53da799ae973c614cb89035d50fae57da7873eb14225cd316",
+      "type": null
+    },
+    "control/2505.10081v2.pdf": {
+      "sha256": "b7deb52d017696890960771272d14cd78ae52947abc45e74d027ba016a5c8a50",
+      "type": null
+    },
+    "control/2505.10183v1.pdf": {
+      "sha256": "a16fd1421d8d76e5d11f0843ddfccad20cd3ca3700ad727822811b0793f4094d",
+      "type": null
+    },
+    "control/2505.11546v1.pdf": {
+      "sha256": "e844b83dd4b43ae91a10b38b2d8741606f87ccb1e47d93f0bf67d54b9c12411a",
+      "type": null
+    },
+    "control/2505.16199v1.pdf": {
+      "sha256": "18b3deba0e4e22ee932bb5bbb36acc90c9d6170122ede2699aad23e0226aa576",
+      "type": null
+    },
+    "control/2505.16228v1.pdf": {
+      "sha256": "04df069cef366b7be81f25e39863398082d18c961bb943603f3730a5d578ac72",
+      "type": null
+    },
+    "control/2505.16246v2.pdf": {
+      "sha256": "f5a421f15596039c7d47ae6778e6403706900bb72ebb33d75e3f0489f5b46e0e",
+      "type": null
+    },
+    "control/2505.16258v2.pdf": {
+      "sha256": "78ea82d3ffe5dd83a0fd9692617f7688dde2d36a9674076b0d50510d978b508a",
+      "type": null
+    },
+    "control/2505.16263v1.pdf": {
+      "sha256": "7e8956d3660f9c7c3f6fe7d56526b982108227896f3c11daf76aa0b6d12d1ba5",
+      "type": null
+    },
+    "control/2505.16265v1.pdf": {
+      "sha256": "b8f06e8b3ac1fe9b9d00f631e4ea916d92c796d48aa18900b6466718057dd2e9",
+      "type": null
+    },
+    "control/2505.16300v1.pdf": {
+      "sha256": "4ac2940a3bd50a5fda309771edb77be158c60e97cf5d52244e4f1355959d0331",
+      "type": null
+    },
+    "control/2505.16306v1.pdf": {
+      "sha256": "4b676f42942737d7f1bca6ba6c641549e6003d9141ea1945dcde52fe5a17e13a",
+      "type": null
+    },
+    "control/2505.16322v3.pdf": {
+      "sha256": "d13ae05adcad9a8533538dcbec859b16c93c708103c03e157d378ea8026d79a4",
+      "type": null
+    },
+    "control/2505.16324v2.pdf": {
+      "sha256": "ab62714a1ff234ffb5c755daa18f31e822b07a9b96049bc8b868ff18e048720c",
+      "type": null
+    },
+    "control/2505.17134v2.pdf": {
+      "sha256": "6851baa9c2598ea7d9edb7c425aa602ba0d2b9b065aa2a14065c9df0df544325",
+      "type": null
+    },
+    "control/2506.00795v3.pdf": {
+      "sha256": "260cb0880981e9cfa9ec4b93c64aa58b75b2fc6ad24fec892ab7bf3b416edcc1",
+      "type": null
+    },
+    "control/2506.00834v2.pdf": {
+      "sha256": "47c58fa5a9131369cff71fa10e93eb866f87f59587aeb5e3e087c0e8fbd0a9b9",
+      "type": null
+    },
+    "control/2506.00910v3.pdf": {
+      "sha256": "aace709bdcee757fabe254370ec85b61658c4d01b0d6034a2a49f7f8e10919fe",
+      "type": null
+    },
+    "control/2506.02048v2.pdf": {
+      "sha256": "8c8d69f7aa4ec5985e7ed4b3d8df97b1a1cf4cd5bd468e9d2f822253606ead12",
+      "type": null
+    },
+    "control/2506.07086v1.pdf": {
+      "sha256": "764656c32ff96ae30a069657fffe19a332b76801720cf10dc89796f4b69ab423",
+      "type": null
+    },
+    "control/2506.07121v3.pdf": {
+      "sha256": "aca5799e555a4310a551462ab546c0e916f6f4d9e39818e3d73e10bbf8f398df",
+      "type": null
+    },
+    "control/2506.12738v1.pdf": {
+      "sha256": "31b37a1032343912652843a85bf8b7c8ae54ba3476936251a82e96c3ba4c012f",
+      "type": null
+    },
+    "control/2506.12764v2.pdf": {
+      "sha256": "be9266832b364d56d4428a2df35cb5f48f48442a7ac164f86ee8ab9a3e973f11",
+      "type": null
+    },
+    "control/2506.12790v1.pdf": {
+      "sha256": "cd1242242882effe2b66e8e61d02a6b5f2d96a19e041b170b97b194a485f4730",
+      "type": null
+    },
+    "control/2506.12812v1.pdf": {
+      "sha256": "21e370c1cc3cf3159012ffab682c9bae9d68d1068023e45fed5b54560b82c257",
+      "type": null
+    },
+    "control/2506.12823v1.pdf": {
+      "sha256": "21ccf8f51b69cc4e480956d252c2febc07e46d1c19d8325958eb4914c175db55",
+      "type": null
+    },
+    "control/2506.12921v2.pdf": {
+      "sha256": "177a0933854eb9a145086b75b146188c9ebee1f65469d2710dbb9f784e294fe6",
+      "type": null
+    },
+    "control/2506.17870v1.pdf": {
+      "sha256": "8b6fa5280914601a0c8f88449f8de7e92332d91d6c9ecf4bfba491c474430277",
+      "type": null
+    },
+    "control/2506.18006v1.pdf": {
+      "sha256": "79e9fa63cd1908628f2dca9ecb6d4d0bde05a7d9a5afec49d49632d1f31340f7",
+      "type": null
+    },
+    "control/2506.18164v2.pdf": {
+      "sha256": "7576e5b7e4be529a8022d2d48a40c222e1e6ddc6ea5ae2d2c55d3c1005d2deee",
+      "type": null
+    }
+  }
+}
