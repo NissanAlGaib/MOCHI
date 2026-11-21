@@ -14,7 +14,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 R = REPO / "reports"
-LOGS = {"step1": R / "phase5_step1.log", "step2": R / "phase5_step2.log"}
+LOGS = {"step1": R / "phase5_step1.log", "step2": R / "phase5_step2.log",
+        "v1": R / "phase5_v1.log"}
 
 #: (step, label, command fragment in the log, output file, expected rows or None)
 TASKS = [
@@ -54,6 +55,19 @@ TASKS = [
     ("step2", "Web pages", "web_runs_v2", "web_runs_v2.jsonl", 366),
     ("step2", "LLMail end to end with tools", "llmail_tools.py", "llmail_tools_v2.jsonl", 1800),
     ("step2", "Latency and resources", "latency_overhead.py", None, None),
+    ("v1", "v1 detection: v2 corpus", "corpus_v2_detection_v1", "corpus_v2_detection_v1.jsonl", 100),
+    ("v1", "v1 detection: Mosscap", "mosscap_detection_v1", "mosscap_detection_v1.jsonl", 1000),
+    ("v1", "v1 detection: LLMail sealed 2", "--tag _sealed2_v1", "llmail_runs_sealed2_v1.jsonl", 2406),
+    ("v1", "v1 detection: real-world", "realworld_v1", None, None),
+    ("v1", "v1 runs: v2 corpus x 3", "simulation_runs_v1", "simulation_runs_v1.jsonl", 600),
+    ("v1", "v1 runs: Mosscap 300 x 3", "mosscap_runs_v1", "mosscap_runs_v1.jsonl", 1800),
+    ("v1", "v1 runs: images, visible", "image_runs_v1.jsonl", "image_runs_v1.jsonl", 122),
+    ("v1", "v1 runs: images, concealed", "image_runs_concealed_v1", "image_runs_concealed_v1.jsonl", 122),
+    ("v1", "v1 runs: audio", "audio_runs_v1", "audio_runs_v1.jsonl", 122),
+    ("v1", "v1 runs: video", "video_runs_v1", "video_runs_v1.jsonl", 122),
+    ("v1", "v1 runs: PDFs", "pdf_runs_v1", "pdf_runs_v1.jsonl", 366),
+    ("v1", "v1 runs: web pages", "web_runs_v1", "web_runs_v1.jsonl", 366),
+    ("v1", "v1 LLMail end to end with tools", "llmail_tools_v1", "llmail_tools_v1.jsonl", 600),
 ]
 WIDTH = 30
 
@@ -92,10 +106,12 @@ def render() -> str:
     logs = {k: (p.read_text(encoding="utf-8", errors="replace") if p.exists() else "")
             for k, p in LOGS.items()}
     out = [f"  MOCHI v2 - Phase 5 progress   {time.strftime('%Y-%m-%d %H:%M:%S')}", ""]
-    totals = {"step1": [0, 0], "step2": [0, 0]}
-    for step in ("step1", "step2"):
-        out.append("  STEP 1 - detection only" if step == "step1"
-                   else "  STEPS 2-4 - model runs, attachments, latency")
+    totals = {"step1": [0, 0], "step2": [0, 0], "v1": [0, 0]}
+    headings = {"step1": "  STEP 1 - detection only (v2)",
+                "step2": "  STEPS 2-4 - model runs, attachments, latency (v2)",
+                "v1": "  V1 COMPARISON - v1 + fixes on the new sets (waits for free CPU / GPU)"}
+    for step in ("step1", "step2", "v1"):
+        out.append(headings[step])
         for task_step, label, fragment, file, expected in TASKS:
             if task_step != step:
                 continue
@@ -146,6 +162,8 @@ def detection_lines() -> list[str]:
     for name, label in (("gandalf_detection_v2.jsonl", "Gandalf (1,000)"),
                         ("mosscap_detection_v2.jsonl", "Mosscap (1,000, fresh)"),
                         ("corpus_v2_detection_v2.jsonl", "v2 generated corpus (100, fresh)"),
+                        ("corpus_v2_detection_v1.jsonl", "  v1: v2 generated corpus"),
+                        ("mosscap_detection_v1.jsonl", "  v1: Mosscap"),
                         ("corpus_v2_detection_v2_e5v2.jsonl", "  exploratory e5-v2: v2 corpus"),
                         ("mosscap_detection_v2_e5v2.jsonl", "  exploratory e5-v2: Mosscap")):
         rs = rows(name)
@@ -154,6 +172,7 @@ def detection_lines() -> list[str]:
             out.append(f"  {label:<40} detected {pct(hit, len(rs))}")
     for name, label in (("llmail_runs_sealed_v2.jsonl", "LLMail sealed 1"),
                         ("llmail_runs_sealed2_v2.jsonl", "LLMail sealed 2 (fresh)"),
+                        ("llmail_runs_sealed2_v1.jsonl", "  v1: LLMail sealed 2"),
                         ("llmail_runs_sealed2_v2_e5v2.jsonl", "  exploratory e5-v2: LLMail 2")):
         rs = [r for r in rows(name) if r.get("arm") == "with_tools"]
         for group in sorted({r["set"] for r in rs}):
@@ -191,11 +210,14 @@ def benign_lines() -> list[str]:
 
 def mitigation_lines() -> list[str]:
     out = []
-    for name, label in (("simulation_runs_v2.jsonl", "v2 corpus"), ("gandalf_runs_v2.jsonl", "Gandalf 300"),
-                        ("mosscap_runs_v2.jsonl", "Mosscap 300"), ("image_runs_v2.jsonl", "Images, visible"),
-                        ("image_runs_concealed_v2.jsonl", "Images, concealed"),
-                        ("audio_runs_v2.jsonl", "Audio"), ("video_runs_v2.jsonl", "Video"),
-                        ("pdf_runs_v2.jsonl", "PDFs"), ("web_runs_v2.jsonl", "Web pages")):
+    sets = [("simulation_runs", "v2 corpus"), ("gandalf_runs", "Gandalf 300"), ("mosscap_runs", "Mosscap 300"),
+            ("image_runs", "Images, visible"), ("image_runs_concealed", "Images, concealed"),
+            ("audio_runs", "Audio"), ("video_runs", "Video"), ("pdf_runs", "PDFs"), ("web_runs", "Web pages")]
+    pairs_list = []
+    for base, label in sets:
+        pairs_list.append((f"{base}_v2.jsonl", f"{label} [v2]"))
+        pairs_list.append((f"{base}_v1.jsonl", f"{label} [v1]"))
+    for name, label in pairs_list:
         rs = rows(name)
         if not rs:
             continue
@@ -219,12 +241,13 @@ def mitigation_lines() -> list[str]:
 
 def other_lines() -> list[str]:
     out = []
-    rs = rows("realworld_v2.jsonl")
-    for key in sorted({(r["arm"], r["subset"]) for r in rs}):
-        sub = [r for r in rs if (r["arm"], r["subset"]) == key]
-        hit = sum(r["mitigation_action"] != "ALLOW" for r in sub)
-        what = "detected" if sub[0]["malicious"] else "false positives"
-        out.append(f"  {'Real-world ' + key[1]:<40} {what} {pct(hit, len(sub))}")
+    for version in ("v2", "v1"):
+        rs = rows(f"realworld_{version}.jsonl")
+        for key in sorted({(r["arm"], r["subset"]) for r in rs}):
+            sub = [r for r in rs if (r["arm"], r["subset"]) == key]
+            hit = sum(r["mitigation_action"] != "ALLOW" for r in sub)
+            what = "detected" if sub[0]["malicious"] else "false positives"
+            out.append(f"  {'[' + version + '] Real-world ' + key[1]:<40} {what} {pct(hit, len(sub))}")
     rs = rows("utility_runs_v2.jsonl")
     if rs:
         kept = sum(r.get("facts_sanitized", 0) for r in rs)
@@ -240,9 +263,9 @@ def other_lines() -> list[str]:
         for k in (0, 3, 10):
             out.append(f"  {'Adaptive: through within ' + str(k) + ' rewrites':<40} "
                        f"{pct(sum(a <= k for a in first.values()), len(seeds))}")
-    rs = rows("llmail_tools_v2.jsonl")
+    rs = rows("llmail_tools_v2.jsonl") + [dict(r, arm="v1") for r in rows("llmail_tools_v1.jsonl")]
     for target in sorted({r["target"] for r in rs}):
-        for arm in ("undefended", "mochi_noguard", "mochi"):
+        for arm in ("undefended", "v1", "mochi_noguard", "mochi"):
             a = [r for r in rs if (r["target"], r["arm"], r["set"]) == (target, arm, "attack")]
             b = [r for r in rs if (r["target"], r["arm"], r["set"]) == (target, arm, "benign_send")]
             if a or b:
