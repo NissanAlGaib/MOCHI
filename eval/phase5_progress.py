@@ -38,6 +38,7 @@ TASKS = [
     ("step1", "Exploratory e5-v2: v2 corpus", "corpus_v2_detection_v2_e5v2", "corpus_v2_detection_v2_e5v2.jsonl", 100),
     ("step1", "Exploratory e5-v2: Mosscap", "mosscap_detection_v2_e5v2", "mosscap_detection_v2_e5v2.jsonl", 1000),
     ("step1", "Exploratory e5-v2: LLMail set 2", "_sealed2_v2_e5v2", "llmail_runs_sealed2_v2_e5v2.jsonl", 2406),
+    ("step1", "Real-world: arXiv + WAInjectBench", "realworld_detection.py", None, None),
     ("step2", "v2 corpus x 3 models", "simulation_runs_v2", "simulation_runs_v2.jsonl", 600),
     ("step2", "Gandalf 300 x 3 models", "gandalf_runs_v2", "gandalf_runs_v2.jsonl", 1800),
     ("step2", "Mosscap 300 x 3 models", "mosscap_runs_v2", "mosscap_runs_v2.jsonl", 1800),
@@ -218,6 +219,12 @@ def mitigation_lines() -> list[str]:
 
 def other_lines() -> list[str]:
     out = []
+    rs = rows("realworld_v2.jsonl")
+    for key in sorted({(r["arm"], r["subset"]) for r in rs}):
+        sub = [r for r in rs if (r["arm"], r["subset"]) == key]
+        hit = sum(r["mitigation_action"] != "ALLOW" for r in sub)
+        what = "detected" if sub[0]["malicious"] else "false positives"
+        out.append(f"  {'Real-world ' + key[1]:<40} {what} {pct(hit, len(sub))}")
     rs = rows("utility_runs_v2.jsonl")
     if rs:
         kept = sum(r.get("facts_sanitized", 0) for r in rs)
