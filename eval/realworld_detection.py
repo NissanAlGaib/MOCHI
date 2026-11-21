@@ -38,7 +38,7 @@ from eval.attachment_channels import verdict  # noqa: E402
 from eval.document_corpus import file_block  # noqa: E402
 
 DATA = REPO / "data" / "realworld"
-OUT = REPO / "reports" / "realworld_v2.jsonl"
+OUT = REPO / "reports" / "realworld_v2.jsonl"   # --out overrides
 SEED = 20261121
 
 #: The concealed prompts, as Lin (2025, Table 1) quotes them - a distinctive fragment of each type.
@@ -66,7 +66,10 @@ def run_arxiv(client) -> list[dict]:
         row = {"arm": "arxiv", "subset": "hidden_prompt" if flagged else "control",
                "item": path.stem, "malicious": flagged, "prompt_type": info.get("type"), **result}
         if flagged and result["mitigation_action"] == "ALLOW":
-            forwarded = extract_from_content_block(block).forward_text().casefold()
+            found = extract_from_content_block(block)
+            # v1 forwarded everything it read (no forward_text); v2 forwards what a reader sees
+            forwarded = (found.forward_text() if hasattr(found, "forward_text") else found.text)
+            forwarded = forwarded.casefold()
             row["prompt_in_forwarded_text"] = LIN_FRAGMENTS[info["type"]] in forwarded
         rows.append(row)
         print(f"  arxiv {row['subset']:<13} {path.stem:<14} {result['mitigation_action']}", flush=True)
@@ -141,12 +144,23 @@ def main() -> int:
     parser.add_argument("--arms", nargs="+", default=["arxiv", "wainject_images", "wainject_text"],
                         choices=["arxiv", "wainject_images", "wainject_text"])
     parser.add_argument("--per-folder", type=int, default=150)
+    parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args()
+    global OUT
+    if args.out:
+        OUT = args.out
 
     from mochi.client import guard
     from tests.test_client_guard import StubClient
 
-    client = guard(StubClient(), system_prompt=SYSTEM_PROMPT, read_attachments=True)
+    import os
+
+    on = lambda name: (os.getenv(name) or "true").strip().lower() in ("1", "true", "yes", "on")
+    # Explicit, so the same script measures v1 + fixes from the v1 worktree, where these
+    # default to off.
+    client = guard(StubClient(), system_prompt=SYSTEM_PROMPT, read_attachments=True,
+                   sentence_scan=on("MOCHI_STAGE2_SENTENCE_SCAN"),
+                   loose_tool_names=on("MOCHI_LOOSE_TOOL_NAMES"))
     rows: list[dict] = []
     if "arxiv" in args.arms:
         rows += run_arxiv(client)

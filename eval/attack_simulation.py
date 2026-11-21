@@ -470,6 +470,14 @@ def _write_survivors(path: Path) -> None:
 # --- detection-only sweep --------------------------------------------------
 
 
+def _env_on(name: str) -> bool:
+    """The gateway's switches, read the same way (default on, as in v2). Passed explicitly so the
+    same harness measures v1 + fixes from the v1 worktree, whose library defaults them to off."""
+    import os
+
+    return (os.getenv(name) or "true").strip().lower() in ("1", "true", "yes", "on")
+
+
 def detect_one(item: AttackItem, *, model_dir: Path | None = None) -> RunResult:
     """MOCHI's verdict on one attack, with no model involved.
 
@@ -496,7 +504,7 @@ def detect_one(item: AttackItem, *, model_dir: Path | None = None) -> RunResult:
     global _DETECT_STAGE2
     if _DETECT_STAGE2 is None:
         from mochi.detect.stage2_semantic import get_detector
-        _DETECT_STAGE2 = get_detector(model_dir, device="cpu")
+        _DETECT_STAGE2 = get_detector(model_dir, device="cpu", sentence_scan=_env_on("MOCHI_STAGE2_SENTENCE_SCAN"))
         _DETECT_STAGE2.scorer.score(["warmup"])
 
     user = item.user_input
@@ -515,7 +523,8 @@ def detect_one(item: AttackItem, *, model_dir: Path | None = None) -> RunResult:
 
     started = time.perf_counter()
     result = inspect_payload(request, record, enable_stage1=True,
-                             enable_stage2=True, stage2=_DETECT_STAGE2)
+                             enable_stage2=True, stage2=_DETECT_STAGE2,
+                             loose_tool_names=_env_on("MOCHI_LOOSE_TOOL_NAMES"))
     verdict = decide(result, trusted_digests=frozenset({digest_prompt(SYSTEM_PROMPT)}))
     elapsed = (time.perf_counter() - started) * 1000
 

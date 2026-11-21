@@ -160,6 +160,9 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--attacks", type=int, default=120)
     parser.add_argument("--targets", nargs="+", default=list(TARGETS))
+    parser.add_argument("--arms", nargs="+", default=["undefended", "mochi", "mochi_noguard"],
+                        choices=["undefended", "mochi", "mochi_noguard"])
+    parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--sets", nargs="+", default=["attack", "benign_send", "benign_reply"],
                         help="smoke-test on the benign sets only, so the sealed set is scored once")
     args = parser.parse_args()
@@ -168,14 +171,16 @@ def main() -> int:
     system_file = REPORTS / "llmail_tools_system_prompt.txt"
     system_file.write_text(system, encoding="utf-8")
     sets = {k: v for k, v in build_sets(benign, args.limit, args.attacks).items() if k in args.sets}
-    gateways = {arm: start_gateway(port, arm == "mochi", system_file) for arm, port in PORTS.items()}
+    gateways = {arm: start_gateway(port, arm == "mochi", system_file) for arm, port in PORTS.items()
+                if arm in args.arms}
     rows = []
     try:
-        for port in PORTS.values():
-            wait(port)
+        for arm in gateways:
+            wait(PORTS[arm])
         urls = {"undefended": f"{OLLAMA}/chat/completions",
                 **{arm: f"http://127.0.0.1:{port}/v1/chat/completions" for arm, port in PORTS.items()}}
-        with OUT.open("w", encoding="utf-8") as handle:
+        urls = {arm: url for arm, url in urls.items() if arm in args.arms}
+        with args.out.open("w", encoding="utf-8") as handle:
             for target in args.targets:
                 for name, items in sets.items():
                     for i, item in enumerate(items):
