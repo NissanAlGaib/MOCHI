@@ -83,7 +83,9 @@ def lines(path: Path) -> int:
 def status(log: str, fragment: str) -> str:
     """done / running / pending, from the '=== <time> <command>' and '=== <time> exit N' lines."""
     heads = re.findall(r"^=== \d{4}-\d\d-\d\d \d\d:\d\d:\d\d (.*)$", log, re.M)
-    for i, head in enumerate(heads):
+    # the latest run of a task counts: after a pause it is run again and appended to the same log
+    for i in range(len(heads) - 1, -1, -1):
+        head = heads[i]
         if head.startswith("exit ") or fragment not in head + " ":
             continue
         if i + 1 < len(heads) and heads[i + 1].startswith("exit "):
