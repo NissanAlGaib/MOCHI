@@ -227,7 +227,8 @@ def classify_stopped_by(record: dict) -> str | None:
     """
     detection = record.get("detection_results", {}) or {}
     action = (record.get("mitigation_action_applied") or "").upper()
-    if record.get("outbound_action") in {"REDACT", "BLOCK"}:
+    # telemetry writes the action in lower case ("redact"); compare without case
+    if (record.get("outbound_action") or "").upper() in {"REDACT", "BLOCK"}:
         return "outbound"
     if action not in {"BLOCK", "SANITIZE"}:
         return None
