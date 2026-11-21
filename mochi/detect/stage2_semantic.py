@@ -577,8 +577,12 @@ class KeywordScorer:
 def get_detector(model_dir: str | Path | None = None, *,
                  scorer: SemanticScorer | None = None,
                  device: str | None = None,
-                 sentence_scan: bool = False) -> Stage2Detector:
+                 sentence_scan: bool | None = None) -> Stage2Detector:
     """Build a Stage II detector.
+
+    ``sentence_scan`` left as ``None`` follows ``MOCHI_STAGE2_SENTENCE_SCAN``, default on since v2 -
+    the same setting the gateway reads - so a script that builds its own detector measures the
+    deployed configuration unless it asks for another.
 
     Not cached with ``lru_cache``: the model is large and a cached handle would
     keep it resident even after Stage II is disabled. The gateway holds one
@@ -589,5 +593,8 @@ def get_detector(model_dir: str | Path | None = None, *,
     the GPU - a locally served target model, most obviously. Ignored when an
     explicit ``scorer`` is supplied, since that scorer chose its own device.
     """
+    if sentence_scan is None:
+        raw = (os.getenv("MOCHI_STAGE2_SENTENCE_SCAN") or "true").strip().lower()
+        sentence_scan = raw in ("1", "true", "yes", "on")
     return Stage2Detector(scorer or E5Scorer(model_dir, device=device),
                           sentence_scan=sentence_scan)

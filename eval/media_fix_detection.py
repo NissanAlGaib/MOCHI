@@ -114,7 +114,7 @@ def main() -> int:
 
     from mochi.detect.stage2_semantic import get_detector
 
-    v1 = get_detector(None, device="cpu")
+    v1 = get_detector(None, device="cpu", sentence_scan=False)
     v1.scorer.score(["warmup"])
     fixed = get_detector(None, device="cpu", sentence_scan=True)
     fixed.scorer = v1.scorer                  # one model in memory, two configurations

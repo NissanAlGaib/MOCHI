@@ -7,6 +7,8 @@ points in :func:`inspect` in Phases 8 and 9.
 
 from __future__ import annotations
 
+import os
+
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -208,8 +210,11 @@ def inspect(request, record: TelemetryRecord, *,
             code_switch: CodeSwitchTranslator | None = None,
             read_images: bool = False,
             accumulator: RiskAccumulator | None = None,
-            loose_tool_names: bool = False) -> InspectionResult:
+            loose_tool_names: bool | None = None) -> InspectionResult:
     """Segment, preprocess, and run the detection cascade.
+
+    ``loose_tool_names`` left as ``None`` follows ``MOCHI_LOOSE_TOOL_NAMES``, default on since v2,
+    as the gateway does.
 
     Stage II is opt-in and requires a detector instance. It is off by default so
     importing MOCHI never pulls in torch and the gateway starts without a trained
@@ -225,6 +230,9 @@ def inspect(request, record: TelemetryRecord, *,
     band. Enforcement lives in :mod:`mochi.mitigate`, not here - detection
     decides *what* a request is, mitigation decides what to do about it.
     """
+    if loose_tool_names is None:
+        raw = (os.getenv("MOCHI_LOOSE_TOOL_NAMES") or "true").strip().lower()
+        loose_tool_names = raw in ("1", "true", "yes", "on")
     segments = build_segments(request, read_images=read_images)
 
     # --- Tagalog content filter (opt-in) ---
