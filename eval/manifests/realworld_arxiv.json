@@ -41,11 +41,13 @@
   "failed": [
     {
       "id": "2501.08667v1",
-      "error": "HTTPError"
+      "error": "HTTPError",
+      "note": "withdrawn by the authors (arXiv abstract page, checked 2026-11-21); PDF returns 404"
     },
     {
       "id": "2505.22998v1",
-      "error": "HTTPError"
+      "error": "HTTPError",
+      "note": "withdrawn by the authors (arXiv abstract page, checked 2026-11-21); PDF returns 404"
     }
   ],
   "sha256": {

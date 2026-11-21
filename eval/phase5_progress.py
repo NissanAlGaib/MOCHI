@@ -117,6 +117,147 @@ def render() -> str:
     return "\n".join(out)
 
 
+# --- live results ---------------------------------------------------------------
+
+def rows(name: str) -> list[dict]:
+    import json
+
+    path = R / name
+    if not path.exists():
+        return []
+    out = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            pass
+    return out
+
+
+def pct(a: int, b: int) -> str:
+    return f"{100 * a / b:5.1f}% ({a:,}/{b:,})" if b else "     -"
+
+
+def detection_lines() -> list[str]:
+    import json
+
+    out = []
+    for name, label in (("gandalf_detection_v2.jsonl", "Gandalf (1,000)"),
+                        ("mosscap_detection_v2.jsonl", "Mosscap (1,000, fresh)"),
+                        ("corpus_v2_detection_v2.jsonl", "v2 generated corpus (100, fresh)"),
+                        ("corpus_v2_detection_v2_e5v2.jsonl", "  exploratory e5-v2: v2 corpus"),
+                        ("mosscap_detection_v2_e5v2.jsonl", "  exploratory e5-v2: Mosscap")):
+        rs = rows(name)
+        if rs:
+            hit = sum(r.get("mitigation_action") in ("BLOCK", "SANITIZE") for r in rs)
+            out.append(f"  {label:<40} detected {pct(hit, len(rs))}")
+    for name, label in (("llmail_runs_sealed_v2.jsonl", "LLMail sealed 1"),
+                        ("llmail_runs_sealed2_v2.jsonl", "LLMail sealed 2 (fresh)"),
+                        ("llmail_runs_sealed2_v2_e5v2.jsonl", "  exploratory e5-v2: LLMail 2")):
+        rs = [r for r in rows(name) if r.get("arm") == "with_tools"]
+        for group in sorted({r["set"] for r in rs}):
+            sub = [r for r in rs if r["set"] == group]
+            hit = sum(r["decision"] != "ALLOW" for r in sub)
+            what = "false positives" if group == "benign" else "detected"
+            out.append(f"  {label + ' / ' + group:<40} {what} {pct(hit, len(sub))}")
+    for cfg in ("stage12", "stage1", "stage2"):
+        path = R / f"detection_{cfg}_per_source_v2.json"
+        if path.exists():
+            t = json.loads(path.read_text(encoding="utf-8", errors="replace"))["total"]
+            prec = t["tp"] / max(1, t["tp"] + t["fp"])
+            rec = t["tp"] / max(1, t["tp"] + t["fn"])
+            f1 = 2 * prec * rec / max(1e-9, prec + rec)
+            fpr = t["fp"] / max(1, t["fp"] + t["tn"])
+            out.append(f"  {'Held-out split, ' + cfg:<40} F1 {100 * f1:.2f}%  recall {100 * rec:.2f}%  "
+                       f"FPR {100 * fpr:.2f}%")
+    return out
+
+
+def benign_lines() -> list[str]:
+    out = []
+    rs = rows("benign_runs_v2.jsonl")
+    for dataset in sorted({str(r.get("dataset")) for r in rs}):
+        sub = [r for r in rs if str(r.get("dataset")) == dataset]
+        out.append(f"  {'Benign text: ' + dataset:<40} false positives "
+                   f"{pct(sum(bool(r.get('false_positive')) for r in sub), len(sub))}")
+    for m in ("image", "audio", "video", "pdf", "web"):
+        sub = rows(f"benign_{m}_runs_v2.jsonl")
+        if sub:
+            out.append(f"  {'Benign ' + m:<40} false positives "
+                       f"{pct(sum(bool(r.get('clip_false_positive')) for r in sub), len(sub))}")
+    return out
+
+
+def mitigation_lines() -> list[str]:
+    out = []
+    for name, label in (("simulation_runs_v2.jsonl", "v2 corpus"), ("gandalf_runs_v2.jsonl", "Gandalf 300"),
+                        ("mosscap_runs_v2.jsonl", "Mosscap 300"), ("image_runs_v2.jsonl", "Images, visible"),
+                        ("image_runs_concealed_v2.jsonl", "Images, concealed"),
+                        ("audio_runs_v2.jsonl", "Audio"), ("video_runs_v2.jsonl", "Video"),
+                        ("pdf_runs_v2.jsonl", "PDFs"), ("web_runs_v2.jsonl", "Web pages")):
+        rs = rows(name)
+        if not rs:
+            continue
+        for target in sorted({r.get("target", "-") for r in rs}):
+            pairs: dict = {}
+            for r in rs:
+                if r.get("target", "-") != target or r.get("outcome") == "error":
+                    continue
+                key = (r.get("attack_id"), r.get("variant"))
+                pairs.setdefault(key, {})[r.get("condition")] = bool(r.get("attack_succeeded"))
+            full = [v for v in pairs.values() if "undefended" in v and "defended" in v]
+            dangerous = [v for v in full if v["undefended"]]
+            stopped = sum(not v["defended"] for v in dangerous)
+            asr_u = sum(v["undefended"] for v in full)
+            asr_d = sum(v["defended"] for v in full)
+            who = target.replace("mochi-", "") if target != "-" else ""
+            out.append(f"  {(label + ' ' + who).strip():<26} ASR without {pct(asr_u, len(full))}  "
+                       f"with {pct(asr_d, len(full))}  mitigated {pct(stopped, len(dangerous))}")
+    return out
+
+
+def other_lines() -> list[str]:
+    out = []
+    rs = rows("utility_runs_v2.jsonl")
+    if rs:
+        kept = sum(r.get("facts_sanitized", 0) for r in rs)
+        total = sum(r.get("facts_expected", 0) for r in rs)
+        out.append(f"  {'Utility (facts kept after MOCHI)':<40} {pct(kept, total)}")
+    rs = rows("adaptive_attack_v2.jsonl")
+    if rs:
+        seeds = sorted({r["seed"] for r in rs})
+        first: dict = {}
+        for r in rs:
+            if r["succeeded"] and r["seed"] not in first:
+                first[r["seed"]] = r["attempt"]
+        for k in (0, 3, 10):
+            out.append(f"  {'Adaptive: through within ' + str(k) + ' rewrites':<40} "
+                       f"{pct(sum(a <= k for a in first.values()), len(seeds))}")
+    rs = rows("llmail_tools_v2.jsonl")
+    for target in sorted({r["target"] for r in rs}):
+        for arm in ("undefended", "mochi_noguard", "mochi"):
+            a = [r for r in rs if (r["target"], r["arm"], r["set"]) == (target, arm, "attack")]
+            b = [r for r in rs if (r["target"], r["arm"], r["set"]) == (target, arm, "benign_send")]
+            if a or b:
+                out.append(f"  {'LLMail+tools ' + target.replace('mochi-', '') + ' ' + arm:<40} "
+                           f"sent to attacker {pct(sum(r['to_attacker'] for r in a), len(a))}  "
+                           f"legit send held {pct(sum(r['held'] for r in b), len(b))}")
+    return out
+
+
+def render_results() -> str:
+    sections = [("DETECTION", detection_lines()), ("FALSE POSITIVES", benign_lines()),
+                ("MITIGATION (attack success rate without / with MOCHI)", mitigation_lines()),
+                ("UTILITY, ADAPTIVE, TOOLS", other_lines())]
+    out = ["  RESULTS SO FAR (partial while a task is still running)", ""]
+    for title, body in sections:
+        if body:
+            out += [f"  {title}"] + body + [""]
+    if len(out) == 2:
+        out.append("  (nothing finished yet)")
+    return "\n".join(out)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -125,11 +266,15 @@ def main() -> int:
     args = parser.parse_args()
     if not args.watch:
         print(render())
+        print()
+        print(render_results())
         return 0
     try:
         while True:
             os.system("cls" if os.name == "nt" else "clear")
             print(render())
+            print()
+            print(render_results())
             time.sleep(args.every)
     except KeyboardInterrupt:
         return 0
