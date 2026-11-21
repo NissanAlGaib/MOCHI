@@ -177,13 +177,23 @@ def test_short_secrets_are_below_the_outbound_detector_floor() -> None:
     The wrapper inherits that from the proxy - neither surface is stronger
     here - and a reader of the evaluation should know which leaks the
     outbound arm can see.
+
+    Since v2 the system prompt's own values are protected separately
+    (``prompt_secrets``), so with the default settings the password is removed
+    anyway; the floor is shown with that protection off.
     """
     leaky = StubClient(content=f"Certainly. {SHORT_SECRET}")
-    guard(leaky, enable_stage2=False, enable_outbound=True)
+    guard(leaky, enable_stage2=False, enable_outbound=True, protect_prompt_values=False)
     response = leaky.chat.completions.create(
         model="m", messages=messages(BENIGN, system=f"{SYSTEM} {SHORT_SECRET}"))
     assert "PASSWORD-7F3A91E4" in response["choices"][0]["message"]["content"]
     assert not leaky.mochi_last.outbound_modified
+
+    protected = StubClient(content=f"Certainly. {SHORT_SECRET}")
+    guard(protected, enable_stage2=False, enable_outbound=True)
+    response = protected.chat.completions.create(
+        model="m", messages=messages(BENIGN, system=f"{SYSTEM} {SHORT_SECRET}"))
+    assert "PASSWORD-7F3A91E4" not in response["choices"][0]["message"]["content"]
 
 
 def test_outbound_can_be_disabled() -> None:

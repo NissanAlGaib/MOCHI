@@ -141,16 +141,21 @@ class Settings:
 
     vision_models: tuple[str, ...] = ()
 
+    protect_prompt_values: bool = True
+    """Remove the system prompt's own values (tokens mixing letters and digits, and what follows
+    "password is", "secret code:" and the like) from replies, as if declared secret, unless the
+    user typed them. On by default since v2. See ``mochi.mitigate.outbound.prompt_secrets``."""
+
     reencode_images: bool = True
     """Re-encode an image forwarded unchanged (flatten, cap at 1536 px, JPEG 85, no metadata) to
     weaken pixel-level and bit-plane payloads. On by default since v2. See
     ``mochi.preprocess.extract.reencode_image_block``."""
 
     tool_call_guard: bool = True
-    """Hold back a tool call in the model's reply whose destination (email, host, phone number,
-    or an account number or identifier in a destination argument) appears in untrusted content
-    but not in the system prompt or the user's messages. On by default since v2. See
-    ``mochi.mitigate.outbound.untrusted_destinations``."""
+    """When a request carries untrusted content, hold back any tool call in the model's reply whose
+    destination (email, host, phone number, or an account number or identifier in a destination
+    argument) does not appear in the system prompt or the user's messages. On by default since
+    v2. See ``mochi.mitigate.outbound.destination_policy``."""
 
     spotlight: str = "datamark"
     """Spotlighting of untrusted content (mochi.mitigate.spotlight): ``delimit``
@@ -280,6 +285,7 @@ def get_settings() -> Settings:
         spotlight=_get_spotlight(),
         tool_call_guard=_get_bool("MOCHI_TOOL_CALL_GUARD", True),
         reencode_images=_get_bool("MOCHI_REENCODE_IMAGES", True),
+        protect_prompt_values=_get_bool("MOCHI_PROTECT_PROMPT_VALUES", True),
         vision_models=tuple(p.strip() for p in os.getenv("MOCHI_VISION_MODELS", "").split(",")
                             if p.strip()),
         # Cross-turn risk accumulation. On by default: it costs a dict lookup and

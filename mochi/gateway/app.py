@@ -40,7 +40,8 @@ from mochi.mitigate import (
     digest_prompt,
     enforce,
     conversation_values,
-    untrusted_destinations,
+    destination_policy,
+    prompt_secrets,
     protected_text,
     scan_completion,
 )
@@ -382,8 +383,8 @@ async def chat_completions(request: Request) -> Any:
                 protected=protected_text(inspection.segments),
                 context=conversation_values(inspection.segments),
                 remove_click_urls=settings.outbound_remove_click_urls,
-                secrets=getattr(request.app.state, "secrets", None),
-                destinations=(untrusted_destinations(inspection.segments)
+                secrets=_secrets(request, inspection.segments, settings),
+                destinations=(destination_policy(inspection.segments)
                               if settings.tool_call_guard else None),
             )
         _record_outbound(record, outbound)
@@ -485,6 +486,14 @@ def _convert(parsed: ChatCompletionRequest, record: TelemetryRecord,
         flags.append("images_forwarded_unchanged")
     if report.get("images_reencoded"):
         flags.append("images_reencoded")
+
+
+def _secrets(request: Request, segments: list, settings: Any) -> list[str] | None:
+    """Declared secrets plus, since v2, the system prompt's own values (``prompt_secrets``)."""
+    declared = list(getattr(request.app.state, "secrets", None) or [])
+    if getattr(settings, "protect_prompt_values", False):
+        declared += prompt_secrets(segments)
+    return declared or None
 
 
 def _record_outbound(record: TelemetryRecord, outbound: Any) -> None:
@@ -618,8 +627,8 @@ async def _serve(request: Request, fmt_name: str, *,
                 _record_outbound(record, scan_completion(
                     completion, protected=protected,
                     remove_click_urls=settings.outbound_remove_click_urls,
-                    secrets=getattr(request.app.state, "secrets", None), context=context,
-                    destinations=(untrusted_destinations(inspection.segments)
+                    secrets=_secrets(request, inspection.segments, settings), context=context,
+                    destinations=(destination_policy(inspection.segments)
                                   if settings.tool_call_guard else None)))
         return fmt.response_from_chat(completion, model=None)
 
@@ -629,7 +638,7 @@ async def _serve(request: Request, fmt_name: str, *,
         with stage_timer(record.latency, "outbound"):
             outbound = scan_completion(pseudo, protected=protected,
                                        remove_click_urls=settings.outbound_remove_click_urls,
-                                       secrets=getattr(request.app.state, "secrets", None),
+                                       secrets=_secrets(request, inspection.segments, settings),
                                        context=context)
         for (text, write), choice in zip(slots, pseudo["choices"]):
             if choice["message"]["content"] != text:

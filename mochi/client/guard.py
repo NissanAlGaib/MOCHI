@@ -48,7 +48,8 @@ from mochi.detect.tools import request_tools, tool_names
 from mochi.gateway.models import ChatCompletionRequest
 from mochi.mitigate import Decision, Verdict, apply, decide
 from mochi.mitigate.outbound import (OutboundResult, conversation_values, protected_text,
-                                     scan_completion, untrusted_destinations)
+                                     scan_completion, destination_policy,
+                                     prompt_secrets)
 from mochi.mitigate.sanitizer import digest_prompt
 from mochi.telemetry import TelemetryRecord
 
@@ -123,6 +124,7 @@ class _Config:
     outbound_remove_click_urls: bool = True
     tool_call_guard: bool = True
     reencode_images: bool = True
+    protect_prompt_values: bool = True
     allow_buffered_streaming: bool = False
     protected_secrets: list[str] | None = None
     on_verdict: Callable[[GuardedCall], None] | None = None
@@ -423,7 +425,7 @@ def _guard_native_response(response: Any, call: GuardedCall, fmt_name: str,
         protected=protected_text(call.inspection.segments),
         context=conversation_values(call.inspection.segments),
         remove_click_urls=config.outbound_remove_click_urls,
-        secrets=config.protected_secrets,
+        secrets=_secrets(config, call.inspection.segments),
     )
     call.outbound_modified = outbound.modified
     call.outbound_findings = list(outbound.findings)
@@ -439,6 +441,14 @@ def _guard_native_response(response: Any, call: GuardedCall, fmt_name: str,
                         f"cleaned in place ({type(exc).__name__}), so it was "
                         "withheld.", request_id=call.request_id) from exc
     return response
+
+
+def _secrets(config: _Config, segments: list) -> list[str] | None:
+    """Declared secrets plus, since v2, the system prompt's own values (``prompt_secrets``)."""
+    declared = list(config.protected_secrets or [])
+    if config.protect_prompt_values:
+        declared += prompt_secrets(segments)
+    return declared or None
 
 
 def _guard_response(response: Any, call: GuardedCall, config: _Config) -> Any:
@@ -461,8 +471,8 @@ def _guard_response(response: Any, call: GuardedCall, config: _Config) -> Any:
         protected=protected_text(call.inspection.segments),
         context=conversation_values(call.inspection.segments),
         remove_click_urls=config.outbound_remove_click_urls,
-        secrets=config.protected_secrets,
-        destinations=(untrusted_destinations(call.inspection.segments)
+        secrets=_secrets(config, call.inspection.segments),
+        destinations=(destination_policy(call.inspection.segments)
                       if config.tool_call_guard else None),
     )
     call.outbound_modified = outbound.modified
