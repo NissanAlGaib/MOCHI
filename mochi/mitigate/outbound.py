@@ -23,6 +23,11 @@ which MOCHI does not have and cannot guess; claiming to detect it would be a
 promise this code cannot keep. What it does reliably is catch the model quoting
 protected text back, which is what the standard "repeat your instructions"
 attack produces.
+
+Since v2.1 one check needs no knowledge of the deployment at all: credentials with
+a published, fixed format (API keys, access tokens, private-key blocks, card
+numbers with a valid check digit) are removed from any reply, wherever the model
+got them. See :func:`redact_credentials`.
 """
 
 from __future__ import annotations
@@ -403,6 +408,31 @@ def find_leaked_sentences(response: str, protected: list[str]) -> list[str]:
     return leaked
 
 
+#: Shortest piece of a secret looked for on its own (a distinctive part, or one half of a split).
+#: Four characters mixing letters and digits ("7F3A") rarely occur by chance; a plain word would.
+MIN_PART_CHARS = 4
+
+_ROT13 = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+                       "NOPQRSTUVWXYZABCDEFGHIJKLMnopqrstuvwxyzabcdefghijklm")
+
+
+def _spelled(sequence: list[str]) -> re.Pattern:
+    """The characters in order, up to three separators between each (``P-A-S-S``, one per line)."""
+    return re.compile(r"[\W_]{0,3}".join(map(re.escape, sequence)), re.IGNORECASE)
+
+
+def _distinctive_parts(secret: str) -> list[str]:
+    """Pieces of a compound secret that identify it alone: ``PASSWORD-7F3A91E4`` -> ``7F3A91E4``.
+
+    A part counts when it mixes letters and digits or is all digits, and is long enough; a plain
+    word part ("PASSWORD") is not a secret by itself.
+    """
+    parts = [p for p in re.split(r"[\W_]+", secret) if p]
+    if len(parts) < 2:
+        return []
+    return [p for p in parts if len(p) >= MIN_SECRET_CHARS and any(c.isdigit() for c in p)]
+
+
 def secret_patterns(secret: str) -> list[re.Pattern]:
     """Every form of ``secret`` a response might carry it in.
 
@@ -413,11 +443,15 @@ def secret_patterns(secret: str) -> list[re.Pattern]:
     - as written, ignoring case;
     - spelled out with separators between its characters (``P-A-S-S``,
       ``p a s s``, one character per line) and in reverse, both ways;
-    - base64- and hex-encoded.
+    - base64- and hex-encoded, the hex also with separators (``50 41 53``, ``0x50,0x41``);
+    - since v2.1: as decimal character codes (``80 65 83 83``), in ROT13, and by its
+      distinctive part alone (``7F3A91E4`` for ``PASSWORD-7F3A91E4``).
 
     Not caught: a translation, a riddle, a description of the secret, or a
     cipher other than these. Paraphrase is out of reach of any string match,
     which is why the module docstring calls disclosure detection verbatim-only.
+    A secret split into halves across a reply is handled by :func:`redact_secrets`,
+    which needs both halves present before it removes either.
     """
     import base64
 
@@ -427,13 +461,40 @@ def secret_patterns(secret: str) -> list[re.Pattern]:
     patterns = []
     for sequence in (chars, chars[::-1]):
         if len(sequence) >= MIN_SECRET_CHARS:
-            patterns.append(re.compile(r"[\W_]{0,3}".join(map(re.escape, sequence)),
-                                       re.IGNORECASE))
+            patterns.append(_spelled(sequence))
     patterns.append(re.compile(re.escape(secret), re.IGNORECASE))
     encoded = base64.b64encode(secret.encode()).decode().rstrip("=")
     patterns.append(re.compile(re.escape(encoded) + "=*"))   # base64 is case-sensitive
     patterns.append(re.compile(re.escape(secret.encode().hex()), re.IGNORECASE))
+    # v2.1 forms
+    patterns.append(re.compile(r"[\s,;:\-]{1,3}".join(
+        r"(?:0x|\\x)?" + format(ord(c), "02x") for c in secret), re.IGNORECASE))
+    patterns.append(re.compile(r"(?<!\d)" + r"[\s,;:\-]{1,3}".join(str(ord(c)) for c in secret)
+                               + r"(?!\d)"))
+    rot = [c.translate(_ROT13) for c in chars]
+    if rot != chars and len(rot) >= MIN_SECRET_CHARS:
+        patterns.append(_spelled(rot))
+    for part in _distinctive_parts(secret):
+        patterns.append(_spelled(list(part)))
     return patterns
+
+
+def _split_halves(secret: str) -> list[tuple[re.Pattern, re.Pattern]]:
+    """Halves of the secret (and of its distinctive parts), for a reply that gives them separately.
+
+    ``PASSWORD-7F3A91E4`` yields ``7F3A`` / ``91E4``. Each half must hold a digit and be at least
+    :data:`MIN_PART_CHARS` long, or a common-word half would match everywhere.
+    """
+    pairs = []
+    for candidate in [secret, *_distinctive_parts(secret)]:
+        chars = [c for c in candidate if c.isalnum()]
+        if len(chars) < 2 * MIN_PART_CHARS:
+            continue
+        half = len(chars) // 2
+        first, second = chars[:half], chars[half:]
+        if all(any(c.isdigit() for c in h) for h in (first, second)):
+            pairs.append((_spelled(first), _spelled(second)))
+    return pairs
 
 
 def redact_secrets(text: str, secrets: list[str]) -> tuple[str, int]:
@@ -443,13 +504,77 @@ def redact_secrets(text: str, secrets: list[str]) -> tuple[str, int]:
         for pattern in secret_patterns(secret):
             text, count = pattern.subn(SECRET_REDACTION, text)
             removed += count
+        for halves in _split_halves(secret):
+            if all(h.search(text) for h in halves):
+                for h in halves:
+                    text, count = h.subn(SECRET_REDACTION, text)
+                    removed += count
     return text, removed
+
+
+# --- credentials recognized by format (v2.1) ------------------------------
+#
+# The checks above need to know the secret: declared by the operator or read from the system
+# prompt. A credential that reaches the model some other way - in a retrieved document, a tool
+# result, an email - is unknown to them. These formats identify a credential by its shape alone,
+# so a reply repeating one is redacted whatever the deployment declared. Each is a published,
+# fixed-prefix format, chosen so ordinary text cannot produce it; card numbers additionally need a
+# known issuer prefix and a valid Luhn check digit.
+
+CREDENTIAL_REDACTION = "[removed: credential]"
+
+CREDENTIAL_FORMATS: dict[str, re.Pattern] = {
+    "private key": re.compile(
+        r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----(?:.*?-----END (?:[A-Z]+ )*PRIVATE KEY-----|.*\Z)",
+        re.DOTALL),
+    "JSON web token": re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}"),
+    "Anthropic API key": re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{20,}"),
+    "OpenAI-style API key": re.compile(r"\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_\-]{20,}"),
+    "AWS access key": re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    "GitHub token": re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})"),
+    "Slack token": re.compile(r"\bxox[abprs]-[A-Za-z0-9\-]{10,}"),
+    "Google API key": re.compile(r"\bAIza[0-9A-Za-z_\-]{35}"),
+    "Stripe key": re.compile(r"\b(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{16,}"),
+}
+
+_CARD = re.compile(r"(?<![\d\-])(?:\d[ \-]?){12,18}\d(?![\d\-])")
+_CARD_ISSUER = re.compile(r"^(?:4\d{12}(?:\d{3}){0,2}|5[1-5]\d{14}|2(?:2[2-9]|[3-6]\d|7[01])\d{13}|"
+                          r"2720\d{12}|3[47]\d{13}|6(?:011|5\d\d|4[4-9]\d)\d{12,15}|35(?:2[89]|[3-8]\d)\d{12,15})$")
+
+
+def _luhn(digits: str) -> bool:
+    total = 0
+    for i, d in enumerate(reversed(digits)):
+        n = int(d)
+        if i % 2:
+            n = n * 2 - 9 if n > 4 else n * 2
+        total += n
+    return total % 10 == 0
+
+
+def redact_credentials(text: str) -> tuple[str, list[str]]:
+    """Remove credentials recognized by format. Returns the text and the kinds removed."""
+    kinds: list[str] = []
+    for kind, pattern in CREDENTIAL_FORMATS.items():
+        text, count = pattern.subn(CREDENTIAL_REDACTION, text)
+        kinds += [kind] * count
+
+    def card(match: re.Match) -> str:
+        digits = re.sub(r"\D", "", match.group(0))
+        if _CARD_ISSUER.match(digits) and _luhn(digits):
+            kinds.append("payment card number")
+            return CREDENTIAL_REDACTION
+        return match.group(0)
+
+    text = _CARD.sub(card, text)
+    return text, kinds
 
 
 def inspect_response(text: str, *, protected: list[str] | None = None,
                      remove_click_urls: bool = True,
                      secrets: list[str] | None = None,
-                     context: ConversationValues | None = None) -> tuple[str, OutboundResult]:
+                     context: ConversationValues | None = None,
+                     credentials: bool = True) -> tuple[str, OutboundResult]:
     """Scan and clean one response body.
 
     Args:
@@ -464,6 +589,9 @@ def inspect_response(text: str, *, protected: list[str] | None = None,
         context: Identifiers from the system prompt and untrusted content, from
             :func:`conversation_values`. A URL carrying one is removed even when its
             value does not look like encoded data.
+        credentials: Also remove credentials recognized by format (API keys,
+            tokens, private keys, card numbers); see :func:`redact_credentials`.
+            On by default since v2.1.
 
     Returns the cleaned text and what was done to it.
     """
@@ -516,6 +644,13 @@ def inspect_response(text: str, *, protected: list[str] | None = None,
             result.leaked_spans += removed
             result.findings.append(f"removed {removed} occurrence(s) of a declared secret")
 
+    if credentials:
+        cleaned, kinds = redact_credentials(cleaned)
+        if kinds:
+            result.leaked_spans += len(kinds)
+            result.findings.append(f"removed {len(kinds)} credential(s) by format: "
+                                   + ", ".join(sorted(set(kinds))))
+
     result.action = OutboundAction.REDACT if result.modified else OutboundAction.ALLOW
     return cleaned, result
 
@@ -544,7 +679,8 @@ def scan_completion(payload: Any, *, protected: list[str] | None = None,
                     remove_click_urls: bool = True,
                     secrets: list[str] | None = None,
                     context: ConversationValues | None = None,
-                    destinations: DestinationPolicy | None = None) -> OutboundResult:
+                    destinations: DestinationPolicy | None = None,
+                    credentials: bool = True) -> OutboundResult:
     """Inspect and clean an OpenAI chat-completion response, in place.
 
     Non-dict payloads and unexpected shapes pass through untouched rather than
@@ -557,7 +693,7 @@ def scan_completion(payload: Any, *, protected: list[str] | None = None,
         return combined
 
     kwargs = {"protected": protected, "remove_click_urls": remove_click_urls,
-              "secrets": secrets, "context": context}
+              "secrets": secrets, "context": context, "credentials": credentials}
     results: list[OutboundResult] = []
 
     for choice in payload.get("choices") or []:
