@@ -197,7 +197,11 @@ def extract_html(html: str) -> HTMLExtraction:
     # 3. CSS-hidden elements. Removed from the visible tree and kept aside so
     #    they are still scanned - the point is that they are suspicious, not
     #    that they are irrelevant.
+    #    find_all() lists nested elements too; one inside an element already removed is skipped
+    #    (its text was collected with its parent, and a removed element has no attributes).
     for element in soup.find_all(style=True):
+        if element.decomposed:
+            continue
         style = element.get("style", "")
         if isinstance(style, str) and _is_hidden(style):
             text = text_of(element.descendants)
@@ -206,6 +210,8 @@ def extract_html(html: str) -> HTMLExtraction:
             element.decompose()
     # The `hidden` boolean attribute has the same effect as display:none.
     for element in soup.find_all(hidden=True):
+        if element.decomposed:
+            continue
         text = text_of(element.descendants)
         if text:
             result.hidden_text.append(text)
@@ -216,7 +222,8 @@ def extract_html(html: str) -> HTMLExtraction:
     # 4. Drop non-content tags, then take what remains as visible text.
     for tag_name in NON_CONTENT_TAGS:
         for element in soup.find_all(tag_name):
-            element.decompose()
+            if not element.decomposed:
+                element.decompose()
 
     result.visible_text = text_of(soup.descendants)
     return result
