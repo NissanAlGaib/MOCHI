@@ -107,6 +107,10 @@ def bar(fraction: float | None, state: str) -> str:
 def render() -> str:
     logs = {k: (p.read_text(encoding="utf-8", errors="replace") if p.exists() else "")
             for k, p in LOGS.items()}
+    # the v1 queue was split in two (eval/phase5_v1_split.sh): model runs and detection log separately
+    detect = R / "phase5_v1_detect.log"
+    if detect.exists():
+        logs["v1"] += "\n" + detect.read_text(encoding="utf-8", errors="replace")
     out = [f"  MOCHI v2 - Phase 5 progress   {time.strftime('%Y-%m-%d %H:%M:%S')}", ""]
     totals = {"step1": [0, 0], "step2": [0, 0], "v1": [0, 0]}
     headings = {"step1": "  STEP 1 - detection only (v2)",
