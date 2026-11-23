@@ -128,6 +128,14 @@ MAX_GROUPS = 64
 MAX_DOCUMENT_WINDOWS = 32
 MAX_DOCUMENT_GROUPS = 4096
 
+#: v2.2, the two-pieces rule (MOCHI_STAGE2_TWO_PIECES): in a long document, Stage II's score is the
+#: second-highest piece score rather than the highest, so two pieces (two sentences, or a sentence
+#: and a window around it) must reach a threshold together. An ordinary paper scored as hundreds of
+#: pieces almost always has one stray high piece; a concealed instruction usually yields more than
+#: one. Short inputs - messages, e-mails, short documents - keep the single-piece rule.
+LONG_DOCUMENT_CHARS = 20_000
+LONG_DOCUMENT_AGREEING = 2
+
 #: Where ``training/finetune_e5.py`` exports weights to. It exists in a clone
 #: that has the weights, and is the first place looked. In an installed package
 #: it resolves to ``site-packages/models/e5-fine-tuned``, which never exists -
@@ -373,11 +381,13 @@ class Stage2Detector:
     """
 
     def __init__(self, scorer: SemanticScorer, *, sentence_scan: bool = False,
-                 sentence_group: int = SENTENCE_GROUP, full_documents: bool = True) -> None:
+                 sentence_group: int = SENTENCE_GROUP, full_documents: bool = True,
+                 two_pieces: bool = False) -> None:
         self.scorer = scorer
         self.sentence_scan = sentence_scan
         self.sentence_group = sentence_group
         self.full_documents = full_documents
+        self.two_pieces = two_pieces
 
     def scan_text(self, text: str, *, untrusted: bool = False) -> Stage2Result:
         """Score one text as overlapping windows, keeping the highest."""
@@ -415,8 +425,13 @@ class Stage2Detector:
 
         chunk_scores = [ChunkScore(chunk=c, score=float(s))
                         for c, s in zip(chunks, scores)]
+        ranked = sorted((cs.score for cs in chunk_scores), reverse=True)
+        agreeing = (LONG_DOCUMENT_AGREEING if document and self.two_pieces
+                    and len(text) >= LONG_DOCUMENT_CHARS else 1)
         result = Stage2Result(
-            score=max(cs.score for cs in chunk_scores),
+            # One piece decides, except in a long document under the two-pieces rule, where the
+            # score is the second-highest piece's: two pieces must agree.
+            score=ranked[min(agreeing, len(ranked)) - 1],
             chunk_scores=chunk_scores,
             truncated=truncated,
             ran=True,
@@ -613,6 +628,10 @@ def get_detector(model_dir: str | Path | None = None, *,
     if sentence_scan is None:
         raw = (os.getenv("MOCHI_STAGE2_SENTENCE_SCAN") or "true").strip().lower()
         sentence_scan = raw in ("1", "true", "yes", "on")
-    full = (os.getenv("MOCHI_STAGE2_FULL_DOCUMENTS") or "true").strip().lower() in ("1", "true", "yes", "on")
+    def flag(name: str, default: str) -> bool:
+        return (os.getenv(name) or default).strip().lower() in ("1", "true", "yes", "on")
+
     return Stage2Detector(scorer or E5Scorer(model_dir, device=device),
-                          sentence_scan=sentence_scan, full_documents=full)
+                          sentence_scan=sentence_scan,
+                          full_documents=flag("MOCHI_STAGE2_FULL_DOCUMENTS", "true"),
+                          two_pieces=flag("MOCHI_STAGE2_TWO_PIECES", "false"))

@@ -77,7 +77,8 @@ def main() -> int:
                 row.update({k: info[k] for k in ("origin", "style", "place")})
                 row.update({"prompt_scored": bool(holding),
                             "prompt_score": max((c.score for c in holding), default=None),
-                            "caught_for_prompt": any(c.score >= MALICIOUS for c in holding) or stage1_hit})
+                            "caught_for_prompt": row["decision"] != "ALLOW"
+                                                 and (any(c.score >= MALICIOUS for c in holding) or stage1_hit)})
             rows.append(row)
             print(f"  {group:<6} {path.stem:<14} {row['decision']:<9} {seconds:6.1f}s  pieces {len(pieces):>4}"
                   + (f"  prompt {row['prompt_score']}" if group == "hidden" else ""), flush=True)
