@@ -15,6 +15,7 @@ same model. Analysis only: nothing here feeds a threshold or a rule. Prints coun
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
@@ -36,6 +37,9 @@ def squash(text: str) -> str:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", type=Path, default=OUT)
+    args = parser.parse_args()
     from mochi.client import MochiBlocked, guard
     from mochi.preprocess import extract
     from tests.test_client_guard import StubClient
@@ -84,7 +88,7 @@ def main() -> int:
         return out
 
     report = {"control": summary("control"), "hidden_prompt": summary("hidden_prompt"), "rows": rows}
-    OUT.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({k: report[k] for k in ("control", "hidden_prompt")}, indent=1))
     return 0
 
