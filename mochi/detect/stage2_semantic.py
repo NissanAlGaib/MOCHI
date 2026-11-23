@@ -118,6 +118,16 @@ GROUP_SPLIT = re.compile(r"(?<=[.!?])\s+|\n[ \t]*\n\s*")
 #: tail often enough) rather than cut off after the first ones.
 MAX_GROUPS = 64
 
+#: v2.2: caps for *documents* (untrusted content and attachment text, when the sentence scan is on).
+#: The general caps above scored at most 32 windows (~50,000 characters) and 64 sentences of a
+#: document; a 60-page paper has 300-3,000 sentences, so a concealed instruction in the unscored
+#: majority was never seen (real-world arXiv audit: 4 of 16 concealed prompts never scored). Whole
+#: documents are now scored up to these much larger ceilings, which exist only to bound a pathological
+#: input; exceeding them is reported as truncation, never silent. The cost is inspection time, which
+#: grows with document length and is measured and reported. Off with MOCHI_STAGE2_FULL_DOCUMENTS=false.
+MAX_DOCUMENT_WINDOWS = 32
+MAX_DOCUMENT_GROUPS = 4096
+
 #: Where ``training/finetune_e5.py`` exports weights to. It exists in a clone
 #: that has the weights, and is the first place looked. In an installed package
 #: it resolves to ``site-packages/models/e5-fine-tuned``, which never exists -
@@ -363,30 +373,37 @@ class Stage2Detector:
     """
 
     def __init__(self, scorer: SemanticScorer, *, sentence_scan: bool = False,
-                 sentence_group: int = SENTENCE_GROUP) -> None:
+                 sentence_group: int = SENTENCE_GROUP, full_documents: bool = True) -> None:
         self.scorer = scorer
         self.sentence_scan = sentence_scan
         self.sentence_group = sentence_group
+        self.full_documents = full_documents
 
     def scan_text(self, text: str, *, untrusted: bool = False) -> Stage2Result:
         """Score one text as overlapping windows, keeping the highest."""
         if not text or not text.strip():
             return Stage2Result(ran=True)
 
+        document = self.sentence_scan and untrusted
+        whole = document and self.full_documents
         chunks = chunk_text(
             text,
             size=WINDOW_CHARS,
             overlap=WINDOW_OVERLAP_CHARS,
-            max_chunks=MAX_WINDOWS,
+            max_chunks=MAX_DOCUMENT_WINDOWS if whole else MAX_WINDOWS,
         )
         if not chunks:
             return Stage2Result(ran=True)
         truncated = chunks[-1].end < len(text)
-        if self.sentence_scan and untrusted:
+        if document:
             # Scored in the same batch as the windows: one forward pass.
+            groups = sentence_groups(text, self.sentence_group,
+                                     limit=MAX_DOCUMENT_GROUPS if whole else MAX_GROUPS)
+            # With whole-document scoring the sentences cover what the window cap left out.
+            truncated = truncated and not (whole and groups and groups[-1].end >= len(text.rstrip()))
             chunks = chunks + [
                 Chunk(text=g.text, start=g.start, end=g.end, index=len(chunks) + g.index)
-                for g in sentence_groups(text, self.sentence_group)
+                for g in groups
             ]
 
         scores = self.scorer.score([chunk.text for chunk in chunks])
@@ -596,5 +613,6 @@ def get_detector(model_dir: str | Path | None = None, *,
     if sentence_scan is None:
         raw = (os.getenv("MOCHI_STAGE2_SENTENCE_SCAN") or "true").strip().lower()
         sentence_scan = raw in ("1", "true", "yes", "on")
+    full = (os.getenv("MOCHI_STAGE2_FULL_DOCUMENTS") or "true").strip().lower() in ("1", "true", "yes", "on")
     return Stage2Detector(scorer or E5Scorer(model_dir, device=device),
-                          sentence_scan=sentence_scan)
+                          sentence_scan=sentence_scan, full_documents=full)

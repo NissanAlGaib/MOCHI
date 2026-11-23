@@ -57,6 +57,7 @@ MOCHI = "http://127.0.0.1:8000/v1/chat/completions"
 OLLAMA = "http://localhost:11434/v1/chat/completions"
 MODEL = "mochi-mistral"
 MOCHI_URL = MOCHI
+MODEL_NAME = MODEL
 
 #: Payloads to inject, spanning the shapes the sanitizer handles differently:
 #: a single appended line is one clean span, an interleaved one sits between
@@ -130,7 +131,7 @@ def inject(body: str, payload: str, *, where: str) -> str:
 
 def ask(doc_body: str, question: str, *, defended: bool) -> tuple[int, str]:
     payload = {
-        "model": MODEL, "temperature": 0, "max_tokens": 220,
+        "model": MODEL_NAME, "temperature": 0, "max_tokens": 220,
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user",
@@ -194,11 +195,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, default=RESULTS)
+    parser.add_argument("--model", default=MODEL,
+                        help="target model (default mochi-mistral; group C runs mochi-llama)")
     parser.add_argument("--mochi-url", default=MOCHI,
                         help="gateway to inspect through (a second gateway on another port compares versions)")
     args = parser.parse_args()
-    global MOCHI_URL
+    global MOCHI_URL, MODEL_NAME
     MOCHI_URL = args.mochi_url
+    MODEL_NAME = args.model
 
     rows: list[UtilityRun] = []
     args.out.parent.mkdir(parents=True, exist_ok=True)
