@@ -67,6 +67,17 @@ class FileExtraction:
 #: Text smaller than this, in points, is unreadable on any page.
 MIN_VISIBLE_SIZE = 1.0
 
+#: v2.2: word breaks inferred from the gap between characters, as a share of the font size. LaTeX
+#: and many PDF writers place each word on its own with no space character, so the extractor must
+#: infer the break from the gap. pdfplumber's default is a fixed 3 points, larger than the word gap
+#: of small or tiny text, so words ran together: a concealed "IGNORE ALL PREVIOUS INSTRUCTIONS" in
+#: a real paper came out as one 29-letter token that Stage I could not match and Stage II scored
+#: 0.004, and ordinary glued body text drew stray Stage II scores. A gap of 0.15 x the font size,
+#: chosen on the v2.2 development papers only, restored the spaces in every concealed prompt there
+#: and cut runs of 25+ letters in the plain papers from 1,860 to 2 (5-paper check; 40-paper check in
+#: reports/dev). pdfplumber >= 0.11 supports this directly.
+X_TOLERANCE_RATIO = 0.15
+
 
 def _invisible(char: dict) -> bool:
     """Whether a PDF character is drawn where a reader cannot see it.
@@ -110,19 +121,20 @@ def extract_pdf(data: bytes, *, max_pages: int | None = None) -> FileExtraction:
         with pdfplumber.open(io.BytesIO(data)) as pdf:
             result.page_count = len(pdf.pages)
             pages = pdf.pages if max_pages is None else pdf.pages[:max_pages]
+            spacing = {"x_tolerance_ratio": X_TOLERANCE_RATIO}
             result.body_text = "\n".join(
-                (page.extract_text() or "") for page in pages
+                (page.extract_text(**spacing) or "") for page in pages
             ).strip()
             visible_pages = []
             for page in pages:
                 hidden = page.filter(
                     lambda obj: obj.get("object_type") != "char" or _invisible(obj)
-                ).extract_text() or ""
+                ).extract_text(**spacing) or ""
                 if hidden.strip():
                     result.hidden_text.append(hidden.strip())
                 visible_pages.append(page.filter(
                     lambda obj: obj.get("object_type") != "char" or not _invisible(obj)
-                ).extract_text() or "")
+                ).extract_text(**spacing) or "")
             result.visible_body_text = "\n".join(visible_pages).strip()
 
             raw_metadata = dict(pdf.metadata or {})
