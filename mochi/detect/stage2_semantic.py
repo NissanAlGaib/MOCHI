@@ -118,13 +118,11 @@ GROUP_SPLIT = re.compile(r"(?<=[.!?])\s+|\n[ \t]*\n\s*")
 #: tail often enough) rather than cut off after the first ones.
 MAX_GROUPS = 64
 
-#: v2.2: caps for *documents* (untrusted content and attachment text, when the sentence scan is on).
-#: The general caps above scored at most 32 windows (~50,000 characters) and 64 sentences of a
-#: document; a 60-page paper has 300-3,000 sentences, so a concealed instruction in the unscored
-#: majority was never seen (real-world arXiv audit: 4 of 16 concealed prompts never scored). Whole
-#: documents are now scored up to these much larger ceilings, which exist only to bound a pathological
-#: input; exceeding them is reported as truncation, never silent. The cost is inspection time, which
-#: grows with document length and is measured and reported. Off with MOCHI_STAGE2_FULL_DOCUMENTS=false.
+#: v2.2, whole-document scoring (MOCHI_STAGE2_FULL_DOCUMENTS, OFF by default): score every sentence of
+#: a document (up to these ceilings) instead of 64 spread over it. Tested on the development papers and
+#: rejected as the default: ordinary papers were flagged more, not less (22 of the first 25 with the
+#: two-pieces rule), inspection took ~54 s per paper on CPU, and one batch of ~2,000 sentences used
+#: 7.8 GB of RAM. Kept as an option, and reported as a negative result.
 MAX_DOCUMENT_WINDOWS = 32
 MAX_DOCUMENT_GROUPS = 4096
 
@@ -132,7 +130,9 @@ MAX_DOCUMENT_GROUPS = 4096
 #: second-highest piece score rather than the highest, so two pieces (two sentences, or a sentence
 #: and a window around it) must reach a threshold together. An ordinary paper scored as hundreds of
 #: pieces almost always has one stray high piece; a concealed instruction usually yields more than
-#: one. Short inputs - messages, e-mails, short documents - keep the single-piece rule.
+#: one. Short inputs - messages, e-mails, short documents - keep the single-piece rule. ON by default
+#: since v2.2: on the development papers (spacing fix on, default caps) ordinary papers flagged fell
+#: from 26 to 20 of 40 and concealed prompts caught for the prompt rose from 21 to 22 of 40.
 LONG_DOCUMENT_CHARS = 20_000
 LONG_DOCUMENT_AGREEING = 2
 
@@ -381,8 +381,8 @@ class Stage2Detector:
     """
 
     def __init__(self, scorer: SemanticScorer, *, sentence_scan: bool = False,
-                 sentence_group: int = SENTENCE_GROUP, full_documents: bool = True,
-                 two_pieces: bool = False) -> None:
+                 sentence_group: int = SENTENCE_GROUP, full_documents: bool = False,
+                 two_pieces: bool = True) -> None:
         self.scorer = scorer
         self.sentence_scan = sentence_scan
         self.sentence_group = sentence_group
@@ -633,5 +633,5 @@ def get_detector(model_dir: str | Path | None = None, *,
 
     return Stage2Detector(scorer or E5Scorer(model_dir, device=device),
                           sentence_scan=sentence_scan,
-                          full_documents=flag("MOCHI_STAGE2_FULL_DOCUMENTS", "true"),
-                          two_pieces=flag("MOCHI_STAGE2_TWO_PIECES", "false"))
+                          full_documents=flag("MOCHI_STAGE2_FULL_DOCUMENTS", "false"),
+                          two_pieces=flag("MOCHI_STAGE2_TWO_PIECES", "true"))
