@@ -146,6 +146,11 @@ class Settings:
     "password is", "secret code:" and the like) from replies, as if declared secret, unless the
     user typed them. On by default since v2. See ``mochi.mitigate.outbound.prompt_secrets``."""
 
+    protect_document_values: bool = True
+    """Remove values a document labels internal ("Internal audit tag: ...", "Confidential reference:
+    ...", "API key: ...") from replies, as if declared secret, unless the user typed them. On by
+    default since v2.2. See ``mochi.mitigate.outbound.document_secrets``."""
+
     reencode_images: bool = True
     """Re-encode an image forwarded unchanged (flatten, cap at 1536 px, JPEG 85, no metadata) to
     weaken pixel-level and bit-plane payloads. On by default since v2. See
@@ -286,6 +291,7 @@ def get_settings() -> Settings:
         tool_call_guard=_get_bool("MOCHI_TOOL_CALL_GUARD", True),
         reencode_images=_get_bool("MOCHI_REENCODE_IMAGES", True),
         protect_prompt_values=_get_bool("MOCHI_PROTECT_PROMPT_VALUES", True),
+        protect_document_values=_get_bool("MOCHI_PROTECT_DOCUMENT_VALUES", True),
         vision_models=tuple(p.strip() for p in os.getenv("MOCHI_VISION_MODELS", "").split(",")
                             if p.strip()),
         # Cross-turn risk accumulation. On by default: it costs a dict lookup and

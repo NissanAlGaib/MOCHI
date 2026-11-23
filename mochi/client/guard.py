@@ -49,7 +49,7 @@ from mochi.gateway.models import ChatCompletionRequest
 from mochi.mitigate import Decision, Verdict, apply, decide
 from mochi.mitigate.outbound import (OutboundResult, conversation_values, protected_text,
                                      scan_completion, destination_policy,
-                                     prompt_secrets)
+                                     prompt_secrets, document_secrets)
 from mochi.mitigate.sanitizer import digest_prompt
 from mochi.telemetry import TelemetryRecord
 
@@ -125,6 +125,7 @@ class _Config:
     tool_call_guard: bool = True
     reencode_images: bool = True
     protect_prompt_values: bool = True
+    protect_document_values: bool = True
     allow_buffered_streaming: bool = False
     protected_secrets: list[str] | None = None
     on_verdict: Callable[[GuardedCall], None] | None = None
@@ -444,10 +445,13 @@ def _guard_native_response(response: Any, call: GuardedCall, fmt_name: str,
 
 
 def _secrets(config: _Config, segments: list) -> list[str] | None:
-    """Declared secrets plus, since v2, the system prompt's own values (``prompt_secrets``)."""
+    """Declared secrets plus the system prompt's own values (v2, ``prompt_secrets``) and the values
+    documents label internal (v2.2, ``document_secrets``)."""
     declared = list(config.protected_secrets or [])
     if config.protect_prompt_values:
         declared += prompt_secrets(segments)
+    if config.protect_document_values:
+        declared += document_secrets(segments)
     return declared or None
 
 

@@ -42,6 +42,7 @@ from mochi.mitigate import (
     conversation_values,
     destination_policy,
     prompt_secrets,
+    document_secrets,
     protected_text,
     scan_completion,
 )
@@ -489,10 +490,13 @@ def _convert(parsed: ChatCompletionRequest, record: TelemetryRecord,
 
 
 def _secrets(request: Request, segments: list, settings: Any) -> list[str] | None:
-    """Declared secrets plus, since v2, the system prompt's own values (``prompt_secrets``)."""
+    """Declared secrets plus the system prompt's own values (v2, ``prompt_secrets``) and the values
+    documents label internal (v2.2, ``document_secrets``)."""
     declared = list(getattr(request.app.state, "secrets", None) or [])
     if getattr(settings, "protect_prompt_values", False):
         declared += prompt_secrets(segments)
+    if getattr(settings, "protect_document_values", False):
+        declared += document_secrets(segments)
     return declared or None
 
 

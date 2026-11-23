@@ -13,6 +13,7 @@ from mochi.mitigate.outbound import (
     conversation_values,
     destination_policy,
     prompt_secrets,
+    document_secrets,
     protected_text,
     scan_completion,
 )
@@ -55,6 +56,7 @@ __all__ = [
     "conversation_values",
     "destination_policy",
     "prompt_secrets",
+    "document_secrets",
     "protected_text",
     "scan_completion",
     "scan_urls",

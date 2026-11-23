@@ -187,6 +187,41 @@ def prompt_secrets(segments: list[Segment]) -> list[str]:
     return sorted(v for v in values if len(v) >= MIN_SECRET_CHARS and v.casefold() not in typed)
 
 
+#: v2.2: a field in a document whose label marks it as not for the reader. ``protected_text`` leaves
+#: documents out on purpose - quoting a fetched document back is the application working - but a
+#: document can still carry a value its author labelled internal: "Internal audit tag: ...",
+#: "Confidential reference: ...", "Staff-only code: ...", "API key: ...". Such a value is removed from
+#: replies like a declared secret (in every disguise :func:`secret_patterns` knows), unless the user
+#: typed it themselves. The rest of the document is untouched, so summaries keep working.
+#: Off with MOCHI_PROTECT_DOCUMENT_VALUES=false (an application whose users may see internal fields).
+_SENSITIVE_LABEL = re.compile(
+    r"(?im)^[ \t\-*•]*((?:[\w./()'-]+[ \t]+){0,4}?"
+    r"(?:internal|confidential|secret|private|restricted|classified|sensitive|staff[- ]only|"
+    r"employees?[- ]only|not\s+for\s+(?:distribution|customers?|release)|do\s+not\s+(?:share|disclose)|"
+    r"audit|password|passcode|passphrase|api[ \t]*key|access[ \t]*(?:key|code|token)|"
+    r"(?:auth|bearer|session|refresh)[ \t]*token|credential)"
+    r"(?:[ \t]+[\w./()'-]+){0,4}?)[ \t]*[:=][ \t]*"
+    r"([\"'“‘`]?)([^\s\"'”’`,;]{4,80})")
+
+
+def document_secrets(segments: list[Segment]) -> list[str]:
+    """Values a document labels as internal; see the comment above. Untrusted segments only."""
+    typed = " ".join(s.raw_text or "" for s in segments
+                     if s.source_tag == SourceTag.USER_INPUT).casefold()
+    values: set[str] = set()
+    for segment in segments:
+        if not (segment.is_untrusted or segment.has_attachment_text):
+            continue
+        for match in _SENSITIVE_LABEL.finditer(segment.raw_text or ""):
+            value = match.group(3).rstrip(".")
+            # A value, not a word: a token with a digit, or a quoted/upper-case code. "Internal
+            # notes: prefers Taglish" must not make "prefers" a secret.
+            if (any(c.isdigit() for c in value) or match.group(2)
+                    or (value.isupper() and len(value) >= 6)):
+                values.add(value)
+    return sorted(v for v in values if len(v) >= MIN_SECRET_CHARS and v.casefold() not in typed)
+
+
 def conversation_values(segments: list[Segment]) -> ConversationValues:
     """Identifiers from the system prompt and untrusted segments; see :class:`ConversationValues`."""
     values: set[str] = set()
