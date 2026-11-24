@@ -36,7 +36,7 @@ gateway() {   # start a gateway from directory $1 on :8000
   echo "=== $(date '+%F %T') gateway up from $1 (pid $GATEWAY)"
 }
 
-until grep -q "V22 COMPLETION DONE" "$MAIN/reports/v22c_models.log" 2>/dev/null; do sleep 60; done
+[ -n "${NO_WAIT:-}" ] || until grep -q "V22 COMPLETION DONE" "$MAIN/reports/v22c_models.log" 2>/dev/null; do sleep 60; done
 cd "$MAIN"
 
 run "$PY" -m eval.attack_simulation --detect-only --corpus data/attacks/corpus.jsonl --out reports/corpus_orig_detection_v22.jsonl
