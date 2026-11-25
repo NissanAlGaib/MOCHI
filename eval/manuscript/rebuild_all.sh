@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Rebuild every generated part of the manuscript, in order, from the copy saved before Chapter IV was rewritten.
+# Run from the repository root with Word closed:
+#
+#     bash eval/manuscript/rebuild_all.sh
+#
+# The base already holds the 24-25 Nov edits made by hand-run scripts (objectives tense, stale-text batches 1
+# and 2). Every later change is regenerated here, so a change to the numbers (reports/ch4_numbers.json) or to a
+# builder is applied by rerunning this script. The current file is backed up first.
+set -euo pipefail
+DATA="data"
+DOC="$DATA/MOCHI-MANUSCRIPT (1).docx"
+BASE="$DATA/MOCHI-MANUSCRIPT (1) BACKUP 2026-11-25 before Chapter IV v2.2.docx"
+HL_BASE="$DATA/MOCHI-MANUSCRIPT (1) BACKUP 2026-11-24 before reverting objectives.docx"
+PY=".venv/Scripts/python.exe"
+export PYTHONIOENCODING=utf-8
+
+if ls "$DATA" | grep -q '^~\$'; then echo "Word has the manuscript open; close it first." >&2; exit 1; fi
+cp -p "$DOC" "$DATA/MOCHI-MANUSCRIPT (1) BACKUP $(date +%F-%H%M) before rebuild.docx"
+cp "$BASE" "$DOC"
+"$PY" eval/ch4_numbers.py
+"$PY" eval/manuscript/build_ch4.py "$DOC"                    # Chapter IV, from Design and Development to the end
+"$PY" eval/manuscript/ch3_external_note.py "$DOC"            # Chapter III: audio/video tested on generated attacks
+"$PY" eval/manuscript/ch1_significance_conversion.py "$DOC"  # Chapter I: conversion for text-only models
+"$PY" eval/manuscript/build_ch5.py "$DOC"                    # Chapter V
+"$PY" eval/manuscript/write_abstract.py "$DOC"               # Abstract and keywords
+"$PY" eval/manuscript/highlight_changes.py "$HL_BASE" "$DOC" # everything since 24 Nov in bright green
+echo "rebuilt $DOC"

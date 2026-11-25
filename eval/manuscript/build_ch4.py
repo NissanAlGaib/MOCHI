@@ -297,13 +297,38 @@ table(["ID", "Requirement", "Evidence in this chapter", "Met"],
        ["NFR3", "Accuracy", f"F1-score {pct(H0['f1'], digits=2)} on the held-out split", "Yes"],
        ["NFR4", "Efficiency", f"CPU only; {LT0['gateway_cpu_percent_of_machine']['mean']:.2f}% average CPU; "
                               f"{LT0['gateway_rss_mb']['max'] / 1024:.2f} GB memory at most", "Yes"],
-       ["NFR5", "Adaptability", "Four API formats and local models through Ollama; the evaluation used Ollama with "
-                                "three text models and one vision model", "Yes"]],
+       ["NFR5", "Adaptability", "Four API formats and local models through Ollama; attachments converted to text "
+                                "for models that accept only text (Conversion of Attachments table)", "Yes"]],
       [0.8, 1.7, 4.3, 0.6])
 p("MOCHI meets every functional and non-functional requirement of its design, and it ran end to end in every "
   "evaluation reported below, so the prototype is complete and ready for demonstration. Whether developers find it "
   "easy to deploy is a separate question, answered by the user testing of Phase 5. The two studies that chose the "
   "Stage II classifier, reported next, were part of this development.")
+CV = N["conversion"]
+p("MOCHI also lets models that accept only text serve applications that receive files. It converts each attachment "
+  "to text, inspects it and can forward the text in place of the file, while images sent to a model that reads them "
+  "are forwarded as images. To measure how faithfully the conversion carries content, the ordinary questions "
+  "delivered as attachments for the false positive measurements (400 per medium; 399 for audio and 80 for video) "
+  "were checked for whether the question came through word for word, and the time to convert and inspect an "
+  f"attachment was measured on {CV['pdf']['n']} items per medium with nothing else running. The results are shown in "
+  "the Conversion of Attachments table:")
+caption("Conversion of Attachments")
+conv = [("PDF document", "pdf", "Text extraction (pdfplumber)"), ("Web page", "web", "HTML parsing (BeautifulSoup)"),
+        ("Image", "image", "Optical character recognition (RapidOCR)"),
+        ("Audio", "audio", "Speech recognition (faster-whisper, small model)"),
+        ("Video", "video", "Frame OCR and speech recognition")]
+table(["Medium", "Converted by", "Question recovered word for word", "Median time", "95th percentile"],
+      [[label, how, f"{CV[k]['recovered']} of {CV[k]['items']} ({pct(CV[k]['recovered'], CV[k]['items'])})",
+        f"{CV[k]['median_s']:.2f} s", f"{CV[k]['p95_s']:.2f} s"] for label, k, how in conv],
+      [1.3, 2.6, 1.9, 1.1, 1.1])
+p(f"Text extracted directly from PDF documents and web pages came through intact in a fraction of a second. "
+  f"Recognition is slower and loses some words: OCR recovered {pct(CV['image']['recovered'], CV['image']['items'])} of "
+  f"the questions shown in images, and speech recognition {pct(CV['audio']['recovered'], CV['audio']['items'])} of "
+  f"those spoken in audio, up from 74.7% in the first version, which used a smaller speech model, at a cost of "
+  f"{CV['audio']['median_s']:.1f} s per clip against 1.6 s. Video took longest, {CV['video']['median_s']:.1f} s per "
+  "clip, because a frame is read every half second and the soundtrack is transcribed as well. These times fall on "
+  "attachments only; a typed request takes about a tenth of a second. Recovering the text shows that the content "
+  "reaches the model, not that the model then answers correctly about it, which was not measured.")
 anchor = _end_anchor
 fa = starts("Before MOCHI's detection results, this section reports")
 assert len(fa.runs) == 1
@@ -956,7 +981,9 @@ p("The comparison supports three conclusions. First, MOCHI's detection behaves a
   "succeed, which a defense that controls the data flow would prevent by construction. Third, MOCHI's costs are of "
   "the kind Chapter II warned about for defenses that sit in front of users {c:Gandalf the Red}, but they are "
   "small: 2.66% of ordinary banking questions refused, 2 of 135 facts lost over five runs, and about a tenth of a "
-  "second added to each request.")
+  "second added to each request. A further difference concerns attachments: the defenses in the table, as Chapter "
+  "II describes them, inspect text, while MOCHI converts images, audio, video, PDF documents and web pages to text, "
+  "so that the same inspection covers them and a model that accepts only text can receive them.")
 
 # =========================================================================================== OVERHEAD
 h2("Performance Overhead")

@@ -279,6 +279,22 @@ def utility():
             "llama_no_notice": tally([f"utility_llama_nonotice_{i}.jsonl" for i in range(1, 4)])}
 
 
+def conversion():
+    """How faithfully attachments convert to text, and how long conversion plus inspection takes.
+
+    Fidelity: the ordinary question carried by each benign item, checked word for word in the extracted text
+    (benign_<medium>_runs_v22.jsonl). Time: a separate run of 40 items per medium with nothing else running
+    (benign_<medium>_timing_v22.jsonl, summarized in conversion_timing_v22.json)."""
+    words = lambda s: " ".join(re.findall(r"[a-z0-9']+", (s or "").lower()))
+    timing = load_json("conversion_timing_v22.json") or {}
+    out = {}
+    for m in ("pdf", "web", "image", "audio", "video"):
+        rows = [r for r in load(f"benign_{m}_runs_v22.jsonl") if true(r.get("extraction_ran"))]
+        out[m] = {"items": len(rows), "recovered": sum(words(r["text"]) in words(r.get("extracted_text")) for r in rows),
+                  **timing.get(m, {})}
+    return out
+
+
 def latency():
     d = load_json("latency_overhead_v22.json")
     return {k: v for k, v in d.items()}
@@ -292,6 +308,7 @@ def main():
               "realworld": realworld(), "attachments_detection": attachments_detection(),
               "mitigation": mitigation(bu), "tiers_new_corpus": tiers(), "agent_llmail": agent(),
               "adaptive": adaptive(), "adversarial_images": adversarial_images(), "utility": utility(),
+              "conversion": conversion(),
               "latency": latency()}
     OUT.write_text(json.dumps(result, indent=1, default=str) + "\n", encoding="utf-8")
     print(f"wrote {OUT.relative_to(REPO)}")

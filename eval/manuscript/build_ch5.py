@@ -140,6 +140,7 @@ B = E["benign_text"]
 TL = H["by_language"]["taglish"]
 AA = N["realworld"]["arxiv_audit_v22"]["hidden_prompt"]
 e2e = LT["end_to_end_difference_ms"]["mean"]
+CV = N["conversion"]
 
 # ---------------------------------------------------------------------------------------- SUMMARY
 h2("Summary of Findings")
@@ -155,7 +156,11 @@ bullet(f"**Design and development (Objective 1).** MOCHI was built as a Python p
        f"{LT['mochi_processing_ms']['p95']:.0f} ms at the 95th percentile, used "
        f"{LT['gateway_cpu_percent_of_machine']['mean']:.2f}% of the machine's CPU on average and at most "
        f"{LT['gateway_rss_mb']['max'] / 1024:.2f} GB of memory, and passed {TESTS['passed']:,} of its "
-       f"{TESTS['total']:,} automated tests. Among the candidate Stage II classifiers, the fine-tuned "
+       f"{TESTS['total']:,} automated tests. Converted to text, ordinary questions came through word for word in "
+       f"every PDF, web and video item, {pct(CV['image']['recovered'], CV['image']['items'])} of images and "
+       f"{pct(CV['audio']['recovered'], CV['audio']['items'])} of audio clips, in a median of "
+       f"{CV['pdf']['median_s']:.1f} to {CV['video']['median_s']:.1f} seconds per attachment, so models that accept "
+       f"only text could receive all five media. Among the candidate Stage II classifiers, the fine-tuned "
        f"multilingual-e5-small model had the highest F1-score (0.9864) and the lowest false positive rate (0.90%).")
 bullet(f"**Detection (Objective 2).** On the held-out split, MOCHI reached an accuracy of "
        f"{pct(H['accuracy'], digits=2)}, a precision of {pct(H['precision'], digits=2)}, a recall of "
@@ -193,7 +198,9 @@ h2("Conclusion")
 p("Based on these findings, the study concludes the following, in the order of its objectives.")
 p("First, a lightweight middleware can protect an LLM application against prompt injection without changing the "
   "model or the application's logic. MOCHI is deployed with a single changed line, runs on an ordinary CPU and adds "
-  "about a tenth of a second to a request, so the goal of a lightweight, deployable middleware is met.")
+  "about a tenth of a second to a request, so the goal of a lightweight, deployable middleware is met. Its conversion "
+  "of attachments also extends what such an application can accept: a model that reads only text can serve users who "
+  "send images, audio, video and documents, with the same protection applied to their content.")
 p("Second, MOCHI's detection is accurate on the kinds of attacks it was trained on, exceeding its targets of a 95% "
   "F1-score and a 5% false positive rate on text, but it generalizes only partly to attacks phrased in new ways. "
   "Detection alone therefore cannot be relied on. Combining rules with a classifier adds recall on unfamiliar "
@@ -229,6 +236,10 @@ bullet("**Instruction overrides.** Future work should check whether a reply foll
 bullet("**Generalization.** The classifier should be retrained regularly on new attack styles, including paraphrases, "
        "indirect requests for secrets such as Mosscap's and more Philippine languages, and it may be hardened against "
        "attackers who adapt to it, as DataSentinel does {c:DataSentinel}.")
+bullet("**Converted media.** Future work should measure whether a model that reads only text answers correctly about "
+       "converted images, recordings and documents, not only whether their text came through, and should improve the "
+       "speed and accuracy of image and speech recognition, which account for most of the time and errors of "
+       "conversion.")
 bullet("**Long documents.** Future versions should score long documents in full at an acceptable cost, for example "
        "on a GPU or by choosing which parts to score, and should lower the false positives on long ordinary "
        "documents.")
