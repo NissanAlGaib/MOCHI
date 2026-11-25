@@ -18,6 +18,7 @@ export PYTHONIOENCODING=utf-8
 if ls "$DATA" | grep -q '^~\$'; then echo "Word has the manuscript open; close it first." >&2; exit 1; fi
 cp -p "$DOC" "$DATA/MOCHI-MANUSCRIPT (1) BACKUP $(date +%F-%H%M) before rebuild.docx"
 cp "$BASE" "$DOC"
+"$PY" eval/manuscript/tense_pass.py "$DOC"                    # Chapters I-III: past tense (Guide A)
 "$PY" eval/ch4_numbers.py
 "$PY" eval/manuscript/build_ch4.py "$DOC"                    # Chapter IV, from Design and Development to the end
 "$PY" eval/manuscript/ch3_external_note.py "$DOC"            # Chapter III: audio/video tested on generated attacks
