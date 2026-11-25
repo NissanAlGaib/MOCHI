@@ -1049,6 +1049,19 @@ bullet(f"**Long documents.** A third of ordinary arXiv papers ({AC['flagged']} o
 bullet("**Attachments.** Recognition errors lower detection, most of all for audio (37.7%), and false positives on "
        "attachments (3.25% to 7.25%, and 29.3% on web screenshots) are above the target for text. Visible PDF text "
        "and video were the channels in which undetected attacks still succeeded.")
+bullet("**External data for attachments.** Real-world data was available only for some input types: images and "
+       "PDF documents were tested on outside sets, WAInjectBench and arXiv papers with hidden prompts, and web content "
+       "on text taken from real pages, while audio and video were tested only on the generated attacks, read aloud or "
+       "shown on screen, because no public set of spoken or filmed prompt injections was found. The outside sets were "
+       "scored for detection only. WAInjectBench is a detection benchmark: it labels each sample as malicious or "
+       "benign but does not define when an attack succeeds, and its attacks aim at actions of web agents, which the "
+       "chat assistant used here cannot take. The hidden prompts in the arXiv papers aim to make a review more "
+       "favorable, which only a human or an LLM judge could decide. The mitigation tests of this study score success "
+       "by an exact match on a planted value, so that no judge, itself open to manipulation, decides the outcome; "
+       "measuring mitigation on these sets would have required such a judge or rewriting their attacks to carry a "
+       "planted value, which would no longer test attacks written by others. The 60 adversarial images are the "
+       "exception, because each plants a specific fact that can be matched. Mitigation in attachments therefore rests "
+       "on the researchers' own attacks.")
 bullet("**Agents and screens.** Attacks that work through layout, pixels or pop-ups rather than stated instructions "
        "were almost never detected in WAInjectBench, and the tool-call guard holds legitimate replies whose address "
        "comes from content (24 of 30 on Qwen2.5 7B), so the user must restate it.")
