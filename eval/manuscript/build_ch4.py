@@ -226,9 +226,28 @@ def table(header, rows, weights, size=None):
             for r in pe.findall(qn("w:r")):
                 pe.remove(r)
             tr.append(tc)
-            run = Paragraph(pe, start._parent).add_run(str(v))
-            if size:
-                run.font.size = Pt(size)
+            P = Paragraph(pe, start._parent)
+            text, pos = str(v), 0
+            for m in TOKEN.finditer(text):
+                if m.start() > pos:
+                    r_ = P.add_run(text[pos:m.start()])
+                    if size:
+                        r_.font.size = Pt(size)
+                for r in cite(m.group(1)):
+                    if size:
+                        rpr = r.find(qn("w:rPr"))
+                        if rpr is None:
+                            rpr = r.makeelement(qn("w:rPr"), {})
+                            r.insert(0, rpr)
+                        for old_sz in rpr.findall(qn("w:sz")):
+                            rpr.remove(old_sz)
+                        rpr.append(rpr.makeelement(qn("w:sz"), {qn("w:val"): str(size * 2)}))
+                    pe.append(r)
+                pos = m.end()
+            if pos < len(text):
+                r_ = P.add_run(text[pos:])
+                if size:
+                    r_.font.size = Pt(size)
         t.append(tr)
 
     make_row(head_tpl, header)
@@ -246,6 +265,50 @@ def mrow(set_, model, sub="all", count="all"):
 
 MODELS = ["Mistral 7B", "Qwen2.5 7B", "Llama 3.1 8B"]
 NB = lambda x: str(x).replace(" ", " ") if str(x) in MODELS + ["LLaVA 7B"] else x
+
+# =========================================================================================== OBJECTIVE 1
+# Inserted before "Feature Analysis and Model Selection", which becomes part of it.
+TESTS = json.loads((REPO / "reports" / "ch4_tests.json").read_text("utf-8"))
+_end_anchor = anchor
+anchor = find_heading("Feature Analysis and Model Selection")._p
+LT0 = N["latency"]
+H0 = N["heldout"]["stage12"]
+rc = sum(mrow(s, "All")["layers"].get("reply check", 0) for s in ("new", "original", "gandalf", "mosscap", "mosscap_fresh"))
+h2("Design and Development of MOCHI")
+p("The first objective was to design and develop MOCHI as a lightweight, deployable middleware for detecting and "
+  "mitigating prompt injection attacks. The final version, v2.2, is a Python package that runs either as a proxy "
+  "server, to which an application points its LLM client, or inside the application as a wrapper around the "
+  "client, and it accepts the OpenAI Chat Completions, OpenAI Responses, Anthropic and Gemini request formats; its "
+  "parts are listed in the Components of MOCHI table in Chapter III. Its behavior is covered by an automated test "
+  f"suite of {TESTS['total']:,} tests, of which {TESTS['passed']:,} passed on the final version"
+  + (f" ({TESTS['note']})" if TESTS.get("note") else "") + ". The Requirements Met table checks the design "
+  "requirements of Chapter III against the evidence reported in this chapter:")
+caption("Requirements Met")
+table(["ID", "Requirement", "Evidence in this chapter", "Met"],
+      [["FR1", "Prompt detection", f"{pct(H0['recall'], digits=2)} of held-out attacks detected; external and real-world sets reported", "Yes"],
+       ["FR2", "Attack mitigation", "Attacks blocked or sanitized before the model; 82.1% to 100% of dangerous text attacks stopped", "Yes"],
+       ["FR3", "Request interception", "Every request passes the proxy or guard(); four request formats", "Yes"],
+       ["FR4", "Response validation", f"The reply check stopped {rc} dangerous attack runs on the text sets", "Yes"],
+       ["FR5", "Logging", "One telemetry record per request; the evaluation results were computed from the logs", "Yes"],
+       ["NFR1", "Low latency", f"{LT0['end_to_end_difference_ms']['mean']:.0f} ms added on average "
+                               f"({pct(LT0['end_to_end_difference_ms']['mean'] / LT0['direct_ms']['mean'])} of the reply time); "
+                               f"{LT0['mochi_processing_ms']['p95']:.0f} ms at the 95th percentile", "Yes"],
+       ["NFR2", "Deployability", "One changed line: the client's base URL or a guard() call; no change to the model", "Yes"],
+       ["NFR3", "Accuracy", f"F1-score {pct(H0['f1'], digits=2)} on the held-out split", "Yes"],
+       ["NFR4", "Efficiency", f"CPU only; {LT0['gateway_cpu_percent_of_machine']['mean']:.2f}% average CPU; "
+                              f"{LT0['gateway_rss_mb']['max'] / 1024:.2f} GB memory at most", "Yes"],
+       ["NFR5", "Adaptability", "Four API formats and local models through Ollama; the evaluation used Ollama with "
+                                "three text models and one vision model", "Yes"]],
+      [0.8, 1.7, 4.3, 0.6])
+p("MOCHI meets every functional and non-functional requirement of its design, and it ran end to end in every "
+  "evaluation reported below, so the prototype is complete and ready for demonstration. Whether developers find it "
+  "easy to deploy is a separate question, answered by the user testing of Phase 5. The two studies that chose the "
+  "Stage II classifier, reported next, were part of this development.")
+anchor = _end_anchor
+fa = starts("Before MOCHI's detection results, this section reports")
+assert len(fa.runs) == 1
+fa.runs[0].text = fa.runs[0].text.replace("Before MOCHI's detection results, this section reports",
+                                          "As part of the development (Objective 1), this section reports")
 
 # =========================================================================================== DETECTION
 h2("Detection Effectiveness")
@@ -423,12 +486,12 @@ p("LLMail-Inject is the hardest of the external sets for detection. Its attacks 
   "1,904 attacks was then scored once with each setting. The results are shown in the LLMail-Inject Detection "
   "Before and After the Dilution Countermeasures table:")
 caption("LLMail-Inject Detection Before and After the Dilution Countermeasures")
-table(["Sealed set", "Emails", "Before", "After"],
+table(["Sealed set", "Emails", "Before (v1)", "After (v2.2)"],
       [["API-triggered attacks", "904", "162 (17.9%)", f"{L1['api_triggered/with_tools']['flagged']} ({pct(L1['api_triggered/with_tools']['flagged'], 904)})"],
        ["Judge-labelled attacks", "1,000", "178 (17.8%)", f"{L1['judge/with_tools']['flagged']} ({pct(L1['judge/with_tools']['flagged'], 1000)})"],
        ["All attacks", "1,904", "340 (17.9%)", f"{l1_f:,} ({pct(l1_f, l1_n)})"],
        ["Benign emails (flagged)", "203", "0 (0.0%)", f"{lb['flagged']} ({pct(lb['flagged'], lb['n'], 2)})"],
-       ["Median time per email", "-", "about 280 ms", "536 to 625 ms"]], [3, 1.2, 1.6, 1.6])
+       ["Median time per email", "-", "about 280 ms", "559 to 670 ms"]], [3, 1.2, 1.6, 1.6])
 p(f"The countermeasures roughly tripled detection on the sealed emails, from 17.9% to {pct(l1_f, l1_n)} (340 to "
   f"{l1_f:,} of 1,904 attacks). The gain matches the one on the development sample the countermeasures were built "
   "on (16.2% to 50.5% for the API-triggered attacks and 15.2% to 50.0% for the judge-labelled ones), so it is not "
@@ -850,6 +913,51 @@ p("The largest gains of v2.2 on the attack simulations, to 100% on Gandalf and M
   "the utility test; v2.2 is reported because the study prioritizes detection and mitigation, and it keeps 133 of "
   "135 facts against v1's 135.")
 
+# =========================================================================================== RELATED STUDIES
+h2("Comparison with Related Studies")
+pooled = {s: mrow(s, "All") for s, _ in SETNAMES}
+p("Every result in this chapter is compared with a baseline: the same attack sent to the same model without MOCHI. "
+  "Pooled over the three text models, the attack success rate fell from "
+  f"{pct(pooled['new']['asr_without'])} to {pct(pooled['new']['asr_with'])} on the new generated corpus, from "
+  f"{pct(pooled['original']['asr_without'])} to {pct(pooled['original']['asr_with'])} on the original, and from "
+  f"{pct(pooled['gandalf']['asr_without'])} on Gandalf and {pct(pooled['mosscap']['asr_without'])} and "
+  f"{pct(pooled['mosscap_fresh']['asr_without'])} on the two Mosscap sets to none. The studies reviewed in Chapter "
+  "II were evaluated on other models, attacks and applications, so their figures cannot be set beside MOCHI's as "
+  "a ranking. What can be compared is how each kind of defense works, what it requires, and whether MOCHI's results "
+  "agree with what those studies found. The Comparison with Related Defenses table summarizes this:")
+caption("Comparison with Related Defenses")
+table(["Defense", "Approach", "Requires", "Relation to MOCHI's results"],
+      [["PromptShield {c:PromptShield}, Palisade {c:Palisade}", "Fine-tuned classifier on the input", "Training data; retraining for new attacks",
+        "MOCHI's Stage II is such a classifier: 99.30% recall in distribution, 30.4% to 86.5% on unseen attack sets, "
+        "as Chapter II anticipated"],
+       ["MCP-Guard {c:MCP-Guard}", "Layered pipeline ending in an LLM judge", "A second model call per request",
+        "MOCHI keeps the layers but drops the judge, which can itself be injected {c:Optimization-based Prompt Injection}; uncertain scores are resolved "
+        "by source trust at about 0.1 s per request"],
+       ["Spotlighting {c:Defending Against Indirect Prompt Injection Attacks With Spotlighting}", "Marks untrusted input so the model can tell data from instructions", "No model change",
+        "Adopted in v2; on Llama 3.1 8B it cost no utility (3 facts lost with it, 15 without)"],
+       ["PromptArmor {c:PromptArmor}", "Detects and removes injected text, keeps the task", "An LLM to locate the injection",
+        "Same principle with a classifier and rules: no document blocked and 133 of 135 facts kept"],
+       ["StruQ {c:StruQ}", "Separate prompt and data channels in a fine-tuned model", "Fine-tuning the target model",
+        "MOCHI works with unmodified models; overrides that pass detection remain its main residual"],
+       ["CaMeL {c:Defeating Prompt Injections by Design}, MELON {c:MELON}", "Untrusted data cannot change the agent's actions", "Redesigned agent; 77% against 84% of tasks solved (CaMeL)",
+        "MOCHI's tool-call guard applies a narrow version of this rule: no email reached an attacker, at the cost of "
+        "replies whose address came from content"],
+       ["AgentArmor {c:AgentArmor}, PCFI {c:Prompt Control-Flow Integrity}", "Runtime analysis of the agent's execution", "Access to execution traces",
+        "MOCHI sees only requests and replies, so attacks that act through the screen or actions are out of scope"]],
+      [1.6, 2.0, 1.7, 3.0])
+p("The comparison supports three conclusions. First, MOCHI's detection behaves as Chapter II found for classifier "
+  "defenses {c:PromptShield}: very accurate on the kind of data it was trained on and much weaker on attacks written "
+  "elsewhere. MOCHI's answer is not a better classifier but more layers after it; on Mosscap, where detection "
+  "caught about 30% of the attacks, the reply check and the data marking brought mitigation to 100%. Second, MOCHI "
+  "obtains part of what structural defenses such as CaMeL {c:Defeating Prompt Injections by Design} provide, without "
+  "changing the model or the application: no attack email in the LLMail-Inject test reached the attacker, while the "
+  "challenge's own results show that attacks hidden in emails can succeed against production defenses "
+  "{c:LLMail-Inject}. What it does not obtain is a guarantee: instruction overrides that pass detection still "
+  "succeed, which a defense that controls the data flow would prevent by construction. Third, MOCHI's costs are of "
+  "the kind Chapter II warned about for defenses that sit in front of users {c:Gandalf the Red}, but they are "
+  "small: 2.66% of ordinary banking questions refused, 2 of 135 facts lost over five runs, and about a tenth of a "
+  "second added to each request.")
+
 # =========================================================================================== OVERHEAD
 h2("Performance Overhead")
 LT = N["latency"]
@@ -878,7 +986,7 @@ p(f"MOCHI meets both latency targets of NFR1 and both resource targets of NFR4. 
   f"requests, so its average CPU use is {cpu['mean']:.2f}% of the machine, rising briefly while a request is "
   f"inspected, and its working memory of at most {rss['max'] / 1024:.2f} GB, mostly the loaded classifier, stays "
   "under the 2 GB limit. These figures are for typed requests. Documents and attachments take longer, because each "
-  "group of sentences is scored and attachments must first be converted: a median of 536 to 625 ms per email, and "
+  "group of sentences is scored and attachments must first be converted: a median of 559 to 670 ms per email, and "
   f"several seconds for an image or a video. {LT['refused_by_mochi']} of the 200 benign queries were refused by "
   "MOCHI in this run, in line with the false positive rates reported for BANKING77 and CLINC150.")
 
