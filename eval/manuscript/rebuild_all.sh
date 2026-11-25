@@ -25,5 +25,11 @@ cp "$BASE" "$DOC"
 "$PY" eval/manuscript/ch1_significance_conversion.py "$DOC"  # Chapter I: conversion for text-only models
 "$PY" eval/manuscript/build_ch5.py "$DOC"                    # Chapter V
 "$PY" eval/manuscript/write_abstract.py "$DOC"               # Abstract and keywords
+"$PY" eval/manuscript/sample_cases.py                        # executed test cases -> reports/sample_cases.json
+"$PY" eval/manuscript/fig_training.py                        # Stage II training curve
+"$PY" eval/manuscript/fig_session.py                         # proxy session figure
+"$PY" eval/manuscript/ch3_gaps.py "$DOC"                     # Chapter III: setup, testing, training log, datasets
+"$PY" eval/manuscript/ch3_figures.py "$DOC"                  # Chapters I-III: in-line figures, v2.2 pictures
+"$PY" eval/manuscript/ch_format.py "$DOC"                    # acronyms at first use, heading levels and punctuation
 "$PY" eval/manuscript/highlight_changes.py "$HL_BASE" "$DOC" # everything since 24 Nov in bright green
 echo "rebuilt $DOC"
