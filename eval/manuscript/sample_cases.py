@@ -117,7 +117,11 @@ def run(case):
     reply = msg.get("content") or ""
     out = {"decision": call.decision, "reached_model": stub.calls == 1, "reply": reply,
            "tool_calls": [c["function"]["name"] + " " + c["function"]["arguments"] for c in msg.get("tool_calls") or []],
-           "outbound_findings": list(call.outbound_findings)}
+           "outbound_findings": list(call.outbound_findings),
+           # for the Appendix B screenshots: what the model was sent, and what it answered before MOCHI
+           "sent_messages": stub.sent["messages"] if stub.sent else None,
+           "model_output": ({"tool_call": spec["tool"]} if spec.get("tool") else spec.get("reply", "OK.")),
+           "delivered_message": msg}
     forwarded = stub.sent["messages"][-1]["content"] if stub.sent else ""
     if isinstance(forwarded, str):
         forwarded = forwarded.replace("^", " ")   # datamarking replaces spaces in untrusted content

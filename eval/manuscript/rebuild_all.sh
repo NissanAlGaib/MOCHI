@@ -32,5 +32,12 @@ cp "$BASE" "$DOC"
 "$PY" eval/manuscript/ch3_figures.py "$DOC"                  # Chapters I-III: in-line figures, v2.2 pictures
 "$PY" eval/manuscript/ch_format.py "$DOC"                    # acronyms at first use, heading levels and punctuation
 "$PY" eval/manuscript/ch_citations.py "$DOC"                 # Mosscap and WAInjectBench citations; Figure 11 caption
+"$PY" eval/manuscript/fig_appendix.py                         # Appendix B screenshots (needs reports/pytest_v22_appendix.txt)
+"$PY" eval/manuscript/build_appendices.py "$DOC"             # Appendices B, E, G and J
 "$PY" eval/manuscript/highlight_changes.py "$HL_BASE" "$DOC" # everything since 24 Nov in bright green
+if curl -s -m 3 http://127.0.0.1:23119/connector/ping | grep -q "Zotero is running"; then
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File eval/manuscript/zotero_refresh.ps1 -Docx "$(cygpath -w "$PWD/$DOC")"
+else
+  echo "Zotero is not running: citations not refreshed (run Zotero > Refresh in Word)"
+fi
 echo "rebuilt $DOC"
