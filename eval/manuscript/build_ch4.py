@@ -1075,5 +1075,6 @@ bullet("**Scope of the evaluation.** The target models were local open-weight mo
        "values, and a stronger attacker may succeed more often. Some results rest on few cases, such as the attacks "
        "dangerous to Llama 3.1 8B and the web attachment types.")
 
+Paragraph(end._p, start._parent).paragraph_format.page_break_before = True   # the removed text held the page break
 d.save(PATH)
 print(f"removed {removed} old elements; saved {PATH}")
