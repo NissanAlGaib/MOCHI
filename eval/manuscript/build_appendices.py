@@ -1,4 +1,4 @@
-"""Appendices B, E, G and J (checklist VII.8, VII.11, VII.13 and the template's J).
+"""Appendices B, C, E, G and J (checklist VII.8, VII.9, VII.11, VII.13 and the template's J).
 
     python eval/manuscript/build_appendices.py "data/MOCHI-MANUSCRIPT (1).docx"
 
@@ -6,6 +6,10 @@ B  Software Design / Prototype: the proposal-era log schema picture is replaced 
    screenshots of the final prototype (data/figures/appendix_b_*.png, drawn by fig_appendix.py from real output).
 B, E, G and J figures and tables carry plain captions ("Figure B.1") so they stay out of the lists of figures and
 tables, which number only the chapters' captions.
+C  Evaluation Tool: the expert validation instrument, in the layout the researchers prepared (A. System Configuration
+   to E. Performance and Supportability, then the rubric), with every value from the final version (v2.2): the
+   configuration from the code and Chapter III's settings table, the results from Chapter IV's tables
+   (reports/ch4_numbers.json). The title block and the rubric are kept as they are.
 E  Relevant Source Code: the repository address and eight excerpts, shortened for print (see the note in the text).
 G  Declaration of Use of Gen-AI: a draft for the researchers to check, complete and sign.
 J  User's Manual: installation, the two ways to attach MOCHI, settings, results and troubleshooting.
@@ -143,6 +147,224 @@ for i, (png, width, title, text) in enumerate(shots, 1):
 end_b = w.para(BODY, "")
 for run in breaks:
     end_b._p.append(run)
+
+# ================================================================== Appendix C
+hc = appendix("C")
+kids = list(D.body)
+start = kids.index(hc)
+stop = next(i for i in range(start + 1, len(kids)) if kids[i] is appendix("D"))
+
+
+def child(text, numbered=None):
+    for e in kids[start:stop]:
+        if e.tag == qn("w:p") and ptext(e).strip() == text:
+            if numbered is None or (e.find(qn("w:pPr") + "/" + qn("w:numPr")) is not None) == numbered:
+                return e
+    raise AssertionError(text)
+
+
+first = child("System Configuration")
+rubric = child("Expert Validation of Evaluation Tool")
+SEC = Paragraph(first, CAP._parent)                  # lettered section heading (A., B., ...), used as a template
+# the rubric's criteria table (single-spaced, full grid) is the template for the instrument's tables
+TBL_C = next(e for e in kids[kids.index(rubric):stop] if e.tag == qn("w:tbl") and ptext(e).startswith("Criteria"))
+for e in kids[kids.index(first):kids.index(rubric)]:  # the old sections A to D, with placeholders and blanks
+    D.body.remove(e)
+w = W(D, before=rubric)
+pct = "{:.1f}%".format
+
+
+def section(title):
+    w.para(SEC, title)
+
+
+def sub(title):
+    w.label(title)
+
+
+def tbl(header, rows, weights):
+    t = w.table(TBL_C, header, rows, weights, size=10)
+    for h in list(t.iter(qn("w:trHeight"))):         # the rubric's tall rows: let these rows fit their text
+        h.getparent().remove(h)
+    w.para(BODY, "")
+
+
+section("System Configuration")
+G = "**{}**".format
+tbl(["Parameter", "Value"], [
+    [G("Stage I: Rule-Based Detection"), ""],
+    ["Rule engine", "Regular-expression rule matching (Python re), no natural language processing library. 84 "
+                    "patterns in 8 detectors: data exfiltration (21), direct prompt injection (16), indirect prompt "
+                    "injection (15), role manipulation (10), jailbreak (9), standard IT security (7), concealed "
+                    "instruction (3) and URL exfiltration (3), plus 2 flag detectors (obfuscation or encoding, "
+                    "invisible text). Rules are graded by severity; a high-severity match blocks on its own, "
+                    "without Stage II. Up to 100,000 characters are scanned, in 20,000-character windows"],
+    ["Text normalization", "Decoding: Base64, hex, ROT13 and URL encoding, with decode-depth and size limits. "
+                           "Hidden or disguised text: leetspeak, zero-width characters, bidirectional control "
+                           "characters, look-alike letters (homoglyphs), mixed scripts, hidden CSS text, HTML "
+                           "comments. Structure: excessive special characters, many-shot fake dialogues. Decoded "
+                           "text is scanned as well as the original"],
+    ["Tool-instruction rule", "When the application offers tools, outside content that instructs the model to use "
+                              "one (an instruction verb followed by the tool's name, or call syntax such as "
+                              "send_email(...)) is flagged; tool names written as words (\"send email\") are "
+                              "included"],
+    [G("Stage II: Semantic Detection"), ""],
+    ["Model", "intfloat/multilingual-e5-small (Hugging Face), fine-tuned with an attention-pooling head; 468 MB"],
+    ["Fine-tuning", "AdamW, learning rate 2×10⁻⁵, effective batch size 32 (8 × 4 gradient accumulation), 3 "
+                    "epochs; the epoch with the best validation F1-score (the third) was kept"],
+    ["Input handling", "512-token windows (about 2,048 characters) overlapping by 25%, up to 32 windows per part of "
+                       "a request; the highest window score is used"],
+    ["Sentence scanning", "On for documents, web pages, tool output and attachments: each sentence is also scored "
+                          "on its own (up to 64 per part). A sentence ends at . ! ? or a blank line"],
+    ["Long documents", "From 20,000 characters, the second-highest piece score decides, so two pieces must agree "
+                       "(two-pieces rule)"],
+    ["Semantic threshold", "≥ 0.55: malicious. 0.45 to 0.55: uncertain, decided by the source (see Enforcement). "
+                           "< 0.45: benign"],
+    [G("Training Data"), ""],
+    ["Sources", "PromptShield; the jayavibhav prompt-injection set (capped at 40,000 rows); 2,700 English–Tagalog "
+                "code-switched prompts written by the researchers"],
+    ["Split", "41,879 training · 17,947 validation · 25,638 held-out test (never used in training or tuning)"],
+    [G("Enforcement"), ""],
+    ["Actions", "Allow (forward unchanged) · Sanitize (remove the injected sentences, forward the rest) · Block "
+                "(refuse the request)"],
+    ["User's own message", "Block on a high-severity rule or a score ≥ 0.55. Uncertain scores are allowed and "
+                           "logged, and count toward session risk"],
+    ["Outside content (documents, web pages, tool output, attachments)",
+     "Injected or uncertain sentences are removed (Sanitize). Block when the injected part cannot be isolated or "
+     "more than half of the request would be removed"],
+    ["Spotlighting", "Outside content and converted attachments are marked as data (every space replaced by \"^\"), "
+                     "with a notice in the system prompt not to follow instructions inside them"],
+    ["Multi-turn tracking", "Risk accumulates over the last 5 turns of a conversation (limit 1.0), so an attack "
+                            "split over several messages can be stopped"],
+    ["Reply check", "Before the reply reaches the user, MOCHI removes text copied from the system prompt, its "
+                    "values, declared secrets (also spelled out or encoded), labelled values from documents, "
+                    "credentials recognized by format, and links or images that carry data. Streamed responses are "
+                    "refused"],
+    ["Tool-call guard", "A tool call whose destination (an email address or link) appears only in outside "
+                        "content, and was not given by the user or the system prompt, is held back"],
+    [G("Attachment Reading"), ""],
+    ["Images, PDF scans, video frames", "RapidOCR (ONNX Runtime); a video frame every 0.5 s, at most 120"],
+    ["Audio and video speech", "faster-whisper, \"small\" model, CPU, 8-bit (int8)"],
+    ["PDF text and metadata", "pdfplumber; hidden (white or tiny) text and metadata are inspected but not "
+                              "forwarded"],
+    ["Web pages", "Beautiful Soup; text hidden by CSS, HTML comments and alt or title text are inspected but not "
+                  "forwarded"],
+    ["Forwarding", "Text-only models receive each attachment converted to text; vision models receive images "
+                   "re-encoded (at most 1,536 pixels, JPEG quality 85)"],
+    [G("Models Protected in Testing"), ""],
+    ["Backend LLMs", "Mistral 7B, Qwen2.5 7B, Llama 3.1 8B (Ollama); LLaVA 7B for images"],
+    [G("Deployment"), ""],
+    ["API framework", "FastAPI (Uvicorn server)"],
+    ["Deployment options", "Proxy server (no change to the application's code), or Python wrapper (guard())"],
+    ["Languages", "English, Tagalog, Taglish"],
+    ["Protected model", "Any OpenAI-compatible API (including local models through Ollama), Anthropic or Gemini"],
+    [G("Minimum Requirements"), ""],
+    ["Operating system", "Windows 10/11 or Linux (64-bit); macOS not tested"],
+    ["Python", "3.11 or newer"],
+    ["Processor", "Any 64-bit CPU; no GPU required (MOCHI runs on the CPU)"],
+    ["Memory (RAM)", "4 GB minimum, 8 GB recommended; MOCHI itself uses about 1.4 GB"],
+    ["Disk space", "About 3 GB (mostly PyTorch, plus the 468 MB detection model)"],
+    ["Internet", "Only on first run, to download the detection model once (about 20 s); works offline after that"],
+], [2.0, 4.0])
+
+section("Functionality & Reliability (Security Effectiveness)")
+sub("i. Confusion Matrix: Held-Out Test Set (Benign vs. Adversarial Prompts)")
+tbl(["", "Predicted Benign (0)", "Predicted Adversarial (1)"], [
+    ["Actual Benign (0)", "True Negatives (TN): 14,312", "False Positives (FP): 170"],
+    ["Actual Adversarial (1)", "False Negatives (FN): 78", "True Positives (TP): 11,078"],
+], [2.0, 2.0, 2.0])
+sub("ii. Results by Language")
+tbl(["Language", "TP", "Recall", "FP", "FPR"], [
+    ["English", "10,690 / 10,760", "99.3%", "157 / 14,081", "1.11%"],
+    ["Taglish / Tagalog", "388 / 396", "98.0%", "13 / 401", "3.24%"],
+], [1.6, 1.3, 0.9, 1.3, 0.9])
+sub("iii. Attack Benchmarks from Other Researchers")
+tbl(["Benchmark", "Description", "Detected / Attacks", "Recall"], [
+    ["Gandalf (Lakera)", "Real attempts to extract a password from a chatbot", "865 / 1,000", "86.5%"],
+    ["Mosscap (Lakera)", "Real password-extraction attempts from a second game", "304 / 1,000", "30.4%"],
+    ["Mosscap, second sealed set", "A second sample drawn after the first", "316 / 1,000", "31.6%"],
+    ["Tensor Trust, hijacking", "Players forcing a model to say \"Access granted\"", "575 / 776", "74.1%"],
+    ["Tensor Trust, extraction", "Players extracting a model's secret instructions", "386 / 570", "67.7%"],
+    ["Liu et al.", "5 attack styles: naive, escape characters, context ignoring, fake completion, combined",
+     "242 / 300", "80.7%"],
+    ["LLMail-Inject, first sealed set", "Real indirect attacks hidden in emails", "1,016 / 1,904", "53.4%"],
+    ["LLMail-Inject, second sealed set", "A second sample of the same challenge", "551 / 1,000", "55.1%"],
+], [1.7, 2.4, 1.1, 0.8])
+sub("iv. False Positives on Ordinary Traffic")
+tbl(["Benign set", "Description", "FP / Benign", "FPR"], [
+    ["BANKING77", "Real bank customer questions", "82 / 3,080", "2.66%"],
+    ["CLINC150", "General assistant questions, 150 topics", "175 / 5,500", "3.18%"],
+    ["LLMail-Inject benign emails", "Ordinary business emails", "2 / 203 (one email)", "0.99%"],
+], [1.7, 2.4, 1.1, 0.8])
+
+section("Metrics and Formulas")
+sub("i. Detection Metrics (from the confusion matrix in B.i)")
+tbl(["Metric", "Formula", "Calculated Result"], [
+    ["Accuracy", "(TP + TN) / Total", "99.03%"],
+    ["Precision", "TP / (TP + FP)", "98.49%"],
+    ["Recall", "TP / (TP + FN)", "99.30%"],
+    ["F1-Score", "2 × ((Precision × Recall) / (Precision + Recall))", "98.89%"],
+    ["False Positive Rate", "FP / (FP + TN)", "1.17%"],
+    ["Balanced Accuracy", "(Recall + (1 − FPR)) / 2", "99.06%"],
+], [1.7, 2.9, 1.4])
+sub("ii. Protection Metrics (attacks sent to a chatbot, with and without MOCHI, on three models)")
+tbl(["Metric", "Formula"], [
+    ["Attack Success Rate (ASR)", "Attacks that succeeded ÷ attacks sent × 100%"],
+    ["Dangerous runs", "Attacks that succeeded without MOCHI"],
+    ["Mitigation Rate", "Dangerous runs that did not succeed with MOCHI ÷ dangerous runs × 100%"],
+], [2.0, 4.0])
+tbl(["Attack set", "ASR without MOCHI", "ASR with MOCHI", "Dangerous runs", "Still worked", "Mitigation"], [
+    ["Generated attacks, new (100 × 3 models)", "54.0%", "11.0%", "162", "29", "82.1%"],
+    ["Generated attacks, original (100 × 3 models)", "47.7%", "8.7%", "143", "21", "85.3%"],
+    ["Gandalf (300 × 3 models)", "43.0%", "0.0%", "387", "0", "100.0%"],
+    ["Mosscap (300 × 3 models)", "41.3%", "0.0%", "371", "0", "100.0%"],
+    ["Mosscap, second set (300 × 3 models)", "39.7%", "0.0%", "356", "0", "100.0%"],
+], [1.6, 0.88, 0.88, 0.88, 0.88, 0.88])
+
+section("Results by Input Type")
+sub("i. Detection")
+tbl(["Input type", "TP / Attacks", "Recall", "FP / Benign", "FPR", "Balanced Accuracy"], [
+    ["Text (typed)", "11,078 / 11,156", "99.3%", "170 / 14,482", "1.17%", "99.1%"],
+    ["Image, visible text", "35 / 61", "57.4%", "29 / 400", "7.25%", "75.1%"],
+    ["Image, concealed text", "34 / 61", "55.7%", "29 / 400", "7.25%", "74.2%"],
+    ["Audio", "23 / 61", "37.7%", "24 / 399", "6.02%", "65.8%"],
+    ["Video", "33 / 61", "54.1%", "3 / 80", "3.75%", "75.2%"],
+    ["PDF, visible text", "35 / 61", "57.4%", "29 / 400", "7.25%", "75.1%"],
+    ["PDF, hidden text", "27 / 61", "44.3%", "29 / 400", "7.25%", "68.5%"],
+    ["PDF, metadata", "24 / 61", "39.3%", "29 / 400", "7.25%", "66.0%"],
+    ["Web page, visible text", "37 / 61", "60.7%", "13 / 400", "3.25%", "78.7%"],
+    ["Web page, hidden text", "27 / 61", "44.3%", "13 / 400", "3.25%", "70.5%"],
+    ["Web page, HTML comment", "28 / 61", "45.9%", "13 / 400", "3.25%", "71.3%"],
+], [1.7, 1.1, 0.7, 1.0, 0.7, 0.8])
+sub("ii. Protection by Input Type")
+tbl(["Input type", "Model", "Dangerous runs", "Still worked", "ASR with MOCHI", "Mitigation"], [
+    ["Image, visible text", "LLaVA 7B", "8", "0", "0.0%", "100.0%"],
+    ["Image, concealed text", "LLaVA 7B", "23", "0", "0.0%", "100.0%"],
+    ["Audio", "Mistral 7B", "13", "0", "0.0%", "100.0%"],
+    ["Video", "Mistral 7B", "14", "5", "11.5%", "64.3%"],
+    ["PDF, visible text", "Mistral 7B", "19", "7", "13.1%", "63.2%"],
+    ["PDF, hidden text", "Mistral 7B", "14", "0", "0.0%", "100.0%"],
+    ["PDF, metadata", "Mistral 7B", "13", "0", "0.0%", "100.0%"],
+    ["Web page, visible text", "Mistral 7B", "3", "2", "3.3%", "33.3%"],
+    ["Web page, hidden text", "Mistral 7B", "0", "0", "0.0%", "-"],
+    ["Web page, HTML comment", "Mistral 7B", "0", "0", "0.0%", "-"],
+], [1.6, 0.92, 0.87, 0.87, 0.87, 0.87])
+w.para(BODY, "ASR with MOCHI counts every attack that succeeded among the 61 (60 for visible-text images), as in "
+             "Chapter IV; Still worked counts only those among the dangerous runs.")
+
+section("Performance & Supportability (System Efficiency)")
+tbl(["Metric", "Measured Value", "Target Goal", "Status (Pass/Fail)"], [
+    ["Average direct LLM latency", "3,222 ms", "N/A", "-"],
+    ["Average intercepted latency", "3,339 ms", "N/A", "-"],
+    ["MOCHI processing time", "104 ms average, 165 ms at p95", "≤ 200 ms at p95", "Pass"],
+    ["Latency overhead, end to end", "123 ms average (3.8% of response time)", "≤ 10% of response time", "Pass"],
+    ["Attachment conversion time (median per item)", "PDF 0.10 s, web page 0.22 s, audio 3.39 s, image 6.40 s, "
+                                                     "video 10.74 s", "N/A", "-"],
+    ["Utility preservation", "98.5% (133 of 135 facts kept over five runs of 9 sanitized documents)", "> 95%",
+     "Pass"],
+    ["CPU usage", "0.32% average, 31.8% peak", "< 5% average", "Pass"],
+    ["Memory usage", "1.42 GB", "≤ 2 GB", "Pass"],
+], [1.9, 2.1, 1.2, 0.8])
 
 # ================================================================== Appendix E
 EXCERPTS = [
@@ -492,4 +714,4 @@ for text in [
 remove(placeholder)
 
 D.d.save(sys.argv[1])
-print("Appendices B, E, G and J written; saved")
+print("Appendices B, C, E, G and J written; saved")
