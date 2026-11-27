@@ -24,6 +24,7 @@ from docx.text.paragraph import Paragraph
 REPO = Path(__file__).resolve().parents[2]
 N = json.loads((REPO / "reports" / "ch4_numbers.json").read_text("utf-8"))
 UT = json.loads((REPO / "reports" / "user_testing.json").read_text("utf-8"))   # eval/user_testing.py (Phase 5)
+EV = json.loads((REPO / "reports" / "expert_validation.json").read_text("utf-8"))  # eval/expert_validation.py
 PATH = sys.argv[1]
 d = docx.Document(PATH)
 ps = d.paragraphs
@@ -1057,6 +1058,27 @@ p(f"MOCHI blocked none of the injected documents, and the answers through MOCHI 
 
 # =========================================================================================== USER TESTING
 h2("Usability and Deployment Evaluation")
+p("Phase 5 asked people rather than measuring MOCHI: expert validators judged the evaluation tool, and developers "
+  "set MOCHI up themselves and rated it.")
+h3("Expert Validation of the Evaluation Tool")
+_acc = EV["recommendations"].get("Accept as is", 0)
+p(f"Three expert validators, whose fields included software development and software engineering, reviewed the "
+  f"evaluation tool in November 2026 and completed the rubric of Appendix C, Part F. Their ratings are shown in the "
+  f"Expert Validation of the Evaluation Tool table:")
+caption("Expert Validation of the Evaluation Tool")
+table(["Criterion", "Mean", "4", "3", "2", "1", "Interpretation"],
+      [[c["criterion"], f"{c['mean']:.2f}", *[c["counts"][k] for k in "4321"], c["interpretation"]]
+       for c in EV["criteria"]],
+      [3.6, 0.6, 0.35, 0.35, 0.35, 0.35, 1.3], size=10)
+p(f"All three validators rated every criterion 4, Highly Appropriate, for a mean of {EV['overall_mean']:.2f} on "
+  f"each, and all three recommended that the tool be accepted as is. Two added comments: one described it as a good "
+  "and effective tool for detecting and mitigating prompt injection; the other called it a solid evaluation "
+  "framework and suggested, for future work, a separate breakdown of multi-turn results and session tracking in the "
+  "Python guard() wrapper. The second point is accurate: in this version, session risk is kept by the proxy, "
+  "while the wrapper inspects each call on its own. The validators reviewed the tool as it stood after the first "
+  "evaluation, with that evaluation's values; Appendix C was updated afterwards with the values of the final "
+  "version, adds the settings introduced by the revisions and defines the attack success rate as in this chapter.")
+h3("User Testing")
 P5 = UT["profile"]
 R5, O5 = UT["ratings"], UT["overall"]
 WA = UT["would_add"]
@@ -1166,10 +1188,11 @@ bullet("**Scope of the evaluation.** The target models were local open-weight mo
        "model. Larger commercial models may refuse more attacks on their own, other applications may expose other "
        "values, and a stronger attacker may succeed more often. Some results rest on few cases, such as the attacks "
        "dangerous to Llama 3.1 8B and the web attachment types.")
-bullet("**User testing.** Five testers, chosen purposively, rated MOCHI, and the form recorded ratings without "
-       "reasons, so the lower ratings for compatibility and security cannot be traced to a cause. The expert "
-       "validation of the evaluation tool, the other part of Phase 5, had not been carried out when this chapter "
-       "was written.")
+bullet("**Phase 5.** Five testers, chosen purposively, rated MOCHI, and the form recorded ratings without "
+       "reasons, so the lower ratings for compatibility and security cannot be traced to a cause. The three expert "
+       "validators reviewed the evaluation tool with the values of the first evaluation, not the final ones. As one "
+       "validator noted, the guard() wrapper keeps no session risk, so multi-turn tracking applies to the proxy "
+       "only.")
 
 Paragraph(end._p, start._parent).paragraph_format.page_break_before = True   # the removed text held the page break
 d.save(PATH)

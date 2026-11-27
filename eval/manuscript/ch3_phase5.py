@@ -1,6 +1,7 @@
-"""Chapter III, Phase 5: the user testing was carried out (17 to 27 November 2026, five testers), so its sentences
-move to the past tense (Guide A) and the actual sample is stated. The expert validation has not been carried out,
-so its sentences are left as they are.
+"""Chapter III, Phase 5: the expert validation (three validators, November 2026) and the user testing (17 to 27
+November 2026, five testers) were carried out, so their sentences move to the past tense (Guide A) and the actual
+samples are stated. The Multi-Turn Session Risk section also states that session risk is kept by the proxy only.
+The ethics-approval sentence ("The researchers shall seek approval ...") is left as it is.
 
     python eval/manuscript/ch3_phase5.py "data/MOCHI-MANUSCRIPT (1).docx"
 """
@@ -20,6 +21,54 @@ SAMPLE = (f"{WORD[UT['n']]} testers took part, from {int(d0[8:])} to {int(d1[8:]
           if d0[:7] == d1[:7] else f"{WORD[UT['n']]} testers took part, from {d0} to {d1}. ")
 
 EDITS = [  # (paragraph start, old, new)
+    # ---- expert validation (three validators, November 2026)
+    ("To assess the practical viability of MOCHI",
+     "Phase 5 uses a quantitative descriptive design in two parts. While Phases 2 and 3 measure detection and "
+     "mitigation, Phase 5 asks people. First, experts validate the evaluation tool",
+     "Phase 5 used a quantitative descriptive design in two parts. While Phases 2 and 3 measured detection and "
+     "mitigation, Phase 5 asked people. First, experts validated the evaluation tool"),
+    ("To assess the practical viability of MOCHI", " for appropriateness, clarity and completeness before actual testing.",
+     " for appropriateness, clarity and completeness."),
+    ("The study will utilize purposive sampling",
+     "The study will utilize purposive sampling to select a panel of expert evaluators who represent the technical "
+     "domain of the system. The participants will consist of IT professionals, backend developers, cybersecurity "
+     "practitioners, or academic experts.",
+     "The study used purposive sampling to select a panel of expert validators who represent the technical domain "
+     "of the system, drawn from IT professionals, backend developers, cybersecurity practitioners and academic "
+     "experts."),
+    ("Inclusion Criteria:", "Participants must have fundamental knowledge",
+     "Participants were required to have fundamental knowledge"),
+    ("Sample Size:", "A curated panel of 3 to 5 expert validators will be recruited to ensure rigorous and reliable "
+     "feedback on the evaluation criteria.",
+     "A panel of 3 to 5 expert validators was planned to ensure rigorous and reliable feedback on the evaluation "
+     "criteria; three took part in November 2026, with backgrounds that included software development and software "
+     "engineering."),
+    ("Validators will utilize a 4-point Likert scale", "Validators will utilize", "Validators used"),
+    ("To ensure standardized evaluation, each participant",
+     "each participant will be provided with", "each participant was provided with"),
+    ("To ensure standardized evaluation, each participant",
+     "Evaluators will be tasked with reviewing", "Evaluators were tasked with reviewing"),
+    ("The expert validation follows a systematic", "The expert validation follows", "The expert validation followed"),
+    ("Pre-Test Briefing:", "Participants will receive a brief orientation", "Participants received a brief orientation"),
+    ("Independent Review:", "Participants will independently evaluate", "Participants independently evaluated"),
+    ("Post-Test Assessment:", "the evaluators will accomplish the Expert Validation rubric",
+     "the evaluators accomplished the Expert Validation rubric"),
+    ("The validation data collected from the 4-point scale", "will be tallied and averaged", "were tallied and averaged"),
+    ("The validation data collected from the 4-point scale",
+     "will be thematically organized to guide specific revisions", "was organized by theme to guide revisions"),
+    ("The overall validity of the MOCHI evaluation tool", "will be interpreted based on", "was interpreted based on"),
+    ("The overall validity of the MOCHI evaluation tool", "Instruments receiving a majority recommendation of",
+     "An instrument receiving a majority recommendation of"),
+    ("The overall validity of the MOCHI evaluation tool",
+     " will be finalized for the actual testing phase, incorporating any suggested minor adjustments",
+     " was to be finalized, incorporating any suggested minor adjustments,"),
+    # ---- session risk is kept by the proxy only (pointed out by an expert validator)
+    ("Stages I and II judge one request at a time",
+     "a clean turn is never refused because of the conversation's history alone.",
+     "a clean turn is never refused because of the conversation's history alone. Session risk is kept by the "
+     "proxy, which identifies a conversation by its session identifier; the guard() wrapper inspects each call on "
+     "its own and keeps no session risk."),
+    # ---- user testing
     ("To assess the practical viability of MOCHI",
      "Second, users set up and use MOCHI themselves and rate it", "Second, users set up and used MOCHI themselves and rated it"),
     ("The user testing also uses purposive sampling",

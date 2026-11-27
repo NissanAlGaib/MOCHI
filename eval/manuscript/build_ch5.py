@@ -194,7 +194,8 @@ bullet(f"**Utility and versions.** Answers through MOCHI kept {U['clean'] - U['l
        f"leaks in plain and disguised form without raising false positives on ordinary text, while instruction "
        f"overrides remained the main residual.")
 _means = [r["mean"] for r in UT["ratings"].values()]
-bullet(f"**Usability and deployment (Phase 5).** The five developers who set MOCHI up in front of their own "
+bullet(f"**Usability and deployment (Phase 5).** Three expert validators rated every criterion of the evaluation "
+       f"tool Highly Appropriate (4 of 4) and accepted it as is. The five developers who set MOCHI up in front of their own "
        f"chatbots rated it favorably on all seven ISO/IEC 25010 characteristics rated, with means from "
        f"{min(_means):.2f} (compatibility) to {max(_means):.2f} (usability) on a 5-point scale and an overall rating "
        f"of {UT['overall']['mean']:.2f}; four of the five would add it to a chatbot they build, and the fifth "
@@ -258,6 +259,9 @@ bullet("**External data for attachments.** Future work should test MOCHI on prom
 bullet("**Agents and screens.** Attacks that act through what an agent sees and does, such as pop-ups, need defenses "
        "that inspect rendered interfaces and agent actions, building on runtime analysis such as AgentArmor "
        "{c:AgentArmor}.")
+bullet("**Multi-turn attacks.** Session tracking should be extended to the guard() wrapper, which inspects each "
+       "call on its own in this version, and attacks spread over several turns should be evaluated and reported as a "
+       "category of their own, as one of the expert validators suggested.")
 bullet("**Wider evaluation.** MOCHI should be evaluated with larger commercial models, other application domains, "
        "stronger adaptive attackers and a larger group of users asked for the reasons behind their ratings, since "
        "this study used locally hosted models of 7 to 8 billion parameters, one banking scenario, an attacker of the "

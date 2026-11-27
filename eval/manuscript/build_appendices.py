@@ -235,7 +235,8 @@ tbl(["Parameter", "Value"], [
     ["Spotlighting", "Outside content and converted attachments are marked as data (every space replaced by \"^\"), "
                      "with a notice in the system prompt not to follow instructions inside them"],
     ["Multi-turn tracking", "Risk accumulates over the last 5 turns of a conversation (limit 1.0), so an attack "
-                            "split over several messages can be stopped"],
+                            "split over several messages can be stopped. Kept by the proxy; the guard() wrapper "
+                            "inspects each call on its own"],
     ["Reply check", "Before the reply reaches the user, MOCHI removes text copied from the system prompt, its "
                     "values, declared secrets (also spelled out or encoded), labelled values from documents, "
                     "credentials recognized by format, and links or images that carry data. Streamed responses are "
