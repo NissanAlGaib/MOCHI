@@ -9,13 +9,15 @@ tables, which number only the chapters' captions.
 C  Evaluation Tool: the expert validation instrument, in the layout the researchers prepared (A. System Configuration
    to E. Performance and Supportability, then the rubric), with every value from the final version (v2.2): the
    configuration from the code and Chapter III's settings table, the results from Chapter IV's tables
-   (reports/ch4_numbers.json). The title block and the rubric are kept as they are.
+   (reports/ch4_numbers.json). The title block and the rubric are kept as they are. After it, on a new page, the
+   user testing form (the Google Form "MOCHI User Testing Evaluation") in print form, with the live form's wording.
 E  Relevant Source Code: the repository address and eight excerpts, shortened for print (see the note in the text).
 G  Declaration of Use of Gen-AI: a draft for the researchers to check, complete and sign.
 J  User's Manual: installation, the two ways to attach MOCHI, settings, results and troubleshooting.
 Appendices F, H, I and K are left as they are (the researchers' documents).
 """
 
+import copy
 import sys
 from pathlib import Path
 
@@ -366,6 +368,128 @@ tbl(["Metric", "Measured Value", "Target Goal", "Status (Pass/Fail)"], [
     ["CPU usage", "0.32% average, 31.8% peak", "< 5% average", "Pass"],
     ["Memory usage", "1.42 GB", "≤ 2 GB", "Pass"],
 ], [1.9, 2.1, 1.2, 0.8])
+
+# ------------------------------------------------------------------ Appendix C, second instrument: the user testing form
+# The Google Form "MOCHI User Testing Evaluation" in print form, with the wording of the live form (read from its public
+# page on 20 and 27 November 2026; unchanged between the two). It starts on a new page, after the expert instrument.
+
+
+def c_par(prefix):
+    hits = [e for e in kids[start:stop] if e.tag == qn("w:p") and ptext(e).strip().startswith(prefix)]
+    assert len(hits) == 1, prefix
+    return Paragraph(hits[0], CAP._parent)
+
+
+T_TITLE = c_par("EXPERT VALIDATION INSTRUMENT FOR")
+T_SUB = c_par("Evaluation Metrics and Validation Rubric")
+T_RTITLE = c_par("Research Title:")
+T_RESEARCHERS = c_par("Researchers:")
+T_PAREN = c_par("(To be reviewed and validated")
+T_INSTR = c_par("Instructions for the Expert Validator:")
+end_c = appendix("D").getprevious()                  # the empty paragraph whose page break starts Appendix D
+w = W(D, before=end_c)
+brk = w.para(BODY, "")
+run = brk._p.makeelement(qn("w:r"), {})
+run.append(run.makeelement(qn("w:br"), {qn("w:type"): "page"}))
+brk._p.append(run)
+w.para(T_TITLE, "USER TESTING FORM FOR THE MOCHI SYSTEM")
+w.para(T_SUB, "MOCHI User Testing Evaluation (Google Form)")
+for tpl in (T_RTITLE, T_RESEARCHERS):                # copied as they are, with their bold labels
+    w._place(copy.deepcopy(tpl._p))
+w.para(T_PAREN, "(Answered online by each user tester after the test session)")
+w.para(T_INSTR, "**Note:** The form was answered online through Google Forms from 17 to 27 November 2026. It is "
+                "reproduced below in print form, with the wording of the online form. Questions marked with an "
+                "asterisk (*) were required. Each ○ is one choice; a tester could choose only one per question.")
+O = "○"
+
+
+def form_par(text, indent=0.0, bold=False):
+    P = w.para(BODY, f"**{text}**" if bold else text)
+    pf = P.paragraph_format
+    pf.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    pf.first_line_indent = 0
+    pf.left_indent = int(indent * 914400)
+    pf.line_spacing = 1.0
+    pf.space_before = 0
+    pf.space_after = 6 * 12700
+    return P
+
+
+def form_section(title):
+    form_par(title, bold=True).paragraph_format.space_before = 12 * 12700
+
+
+def question(n, text, options=None, required=True, blank=False):
+    form_par(f"{n}. {text}{' *' if required else ''}", bold=True)
+    if blank:
+        form_par("_" * 48, indent=0.3)
+    for o in options or []:
+        form_par(f"{O}  {o}" if o != "Other" else f"{O}  Other: " + "_" * 24, indent=0.3)
+
+
+def scale_table(rows):
+    t = w.table(TBL_C, ["Statement", "1", "2", "3", "4", "5"], [[r, O, O, O, O, O] for r in rows],
+                [3.5, 0.5, 0.5, 0.5, 0.5, 0.5], size=10)
+    for h in list(t.iter(qn("w:trHeight"))):
+        h.getparent().remove(h)
+    for tr in t.findall(qn("w:tr")):
+        for tc in tr.findall(qn("w:tc"))[1:]:
+            Paragraph(tc.find(qn("w:p")), None).alignment = WD_ALIGN_PARAGRAPH.CENTER
+    form_par("")
+
+
+form_par("Welcome, and thank you for testing MOCHI!", bold=True)
+for text in ("MOCHI is a security middleware that protects chatbots built on large language models (LLMs) from prompt "
+             "injection: messages, documents or files crafted to trick the chatbot into ignoring its instructions or "
+             "leaking information. It works in English, Tagalog and Taglish.",
+             "This form asks about your experience with MOCHI during the test you just completed. Your feedback will "
+             "help us evaluate MOCHI for our undergraduate thesis at the College of Computing Studies, Western "
+             "Mindanao State University.",
+             "The form has five short sections and takes about 8 minutes. There are no right or wrong answers; please "
+             "answer based only on what you saw yourself.",
+             "— Hans Adrian A. Lao, Jelaine May C. Macias, Rosepel M. Maglangit"):
+    form_par(text)
+
+form_section("Section 1: Consent")
+form_par("Before you begin, please read the statement below. Your participation is voluntary, and you may stop at any "
+         "time without any consequence.")
+form_par("I agree to take part in this evaluation. I understand that my answers will be used only for the thesis "
+         "\"Mochi: A Lightweight Deployable Middleware for Detecting and Mitigating Prompt Injection Attacks in Large "
+         "Language Model Applications\", reported only as totals and averages, and handled under the Data Privacy Act "
+         "of 2012 (RA 10173). I can stop at any time.", indent=0.3)
+question(1, "Email", blank=True)
+question(2, "Consent", ["Yes, I agree"])
+
+form_section("Section 2: About You")
+form_par("We'd like to know a little about your background, so we can understand how different kinds of users "
+         "experienced MOCHI. Your name is optional.")
+question(3, "Name", required=False, blank=True)
+question(4, "Which describes you best?", ["Software Developer", "IT Professional", "Instructor or Faculty", "Other"])
+question(5, "How long have you been programming?", ["Less than 1 year", "1–2 years", "3–5 years", "More than 5 years"])
+question(6, "Have you built an app that uses a large language model (LLM) before?", ["Yes", "No"])
+question(7, "What did you try during this test?", ["Wrapper (guard() in a Python app)", "Proxy (mochi-gateway)"])
+question(8, "Which model provider did MOCHI protect?", ["Ollama (local model)", "OpenAI", "Anthropic", "Gemini", "Other"])
+
+form_section("Section 3: Rating MOCHI")
+form_par("Below are statements about MOCHI, grouped by quality area. For each statement, choose how much you agree, "
+         "based on what you experienced during the test.")
+form_par("1 Strongly disagree · 2 Disagree · 3 Neutral · 4 Agree · 5 Strongly agree", bold=True)
+scale_table([f"{n}. {s} *" for n, s in enumerate([
+    "Functional suitability: Does MOCHI do its job?",
+    "Performance efficiency: Is it fast and light enough?",
+    "Usability: Was it easy to set up and understand?",
+    "Compatibility: Does it fit with what you already use?",
+    "Reliability: Does it behave consistently?",
+    "Security: Do you trust it to protect a chatbot?",
+    "Portability: Is it easy to install and remove?",
+    "Overall, how would you rate MOCHI?"], 9)])
+question(17, "Would you add MOCHI to a chatbot you build?", ["Yes", "No", "Maybe"])
+
+form_section("Closing Page: Thank you for your time and feedback!")
+form_par("Your answers have been recorded. They will be used only for this thesis, reported only as totals and "
+         "averages, and handled under the Data Privacy Act of 2012 (RA 10173).")
+form_par("Your input helps make chatbots safer for the people who use them. We truly appreciate your help.")
+form_par("— The MOCHI Research Team")
 
 # ================================================================== Appendix E
 EXCERPTS = [

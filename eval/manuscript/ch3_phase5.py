@@ -1,7 +1,8 @@
 """Chapter III, Phase 5: the expert validation (three validators, November 2026) and the user testing (17 to 27
 November 2026, five testers) were carried out, so their sentences move to the past tense (Guide A) and the actual
 samples are stated. The Multi-Turn Session Risk section also states that session risk is kept by the proxy only.
-The ethics-approval sentence ("The researchers shall seek approval ...") is left as it is.
+The Research Ethics Committee's clearance was obtained (Appendix F), so the Ethical Considerations sentences move to
+the past tense too, and the user testing form is pointed to in Appendix C.
 
     python eval/manuscript/ch3_phase5.py "data/MOCHI-MANUSCRIPT (1).docx"
 """
@@ -68,6 +69,28 @@ EDITS = [  # (paragraph start, old, new)
      "a clean turn is never refused because of the conversation's history alone. Session risk is kept by the "
      "proxy, which identifies a conversation by its session identifier; the guard() wrapper inspects each call on "
      "its own and keeps no session risk."),
+    # ---- ethics: the Research Ethics Committee's clearance was obtained (the researchers, 27 November 2026)
+    ("The researchers shall seek approval from the Research Ethics Committee",
+     "The researchers shall seek approval from the Research Ethics Committee of the institution before collecting data "
+     "from human participants. The study designs and evaluates a software security solution; people take part only in "
+     "Phase 5,",
+     "The researchers obtained the approval of the Research Ethics Committee of the institution before collecting data "
+     "from human participants; the clearance is in Appendix F. The study designed and evaluated a software security "
+     "solution; people took part only in Phase 5,"),
+    ("Phase 5 involves two groups of participants",
+     "Phase 5 involves two groups of participants: expert validators of the evaluation tool and user testers of MOCHI. "
+     "Informed consent is obtained from both before they take part. The expert validators are briefed on the research "
+     "goals of MOCHI and the criteria they will review; the user testers read a consent statement in the first section "
+     "of the online form, which must be accepted before the form continues.",
+     "Phase 5 involved two groups of participants: expert validators of the evaluation tool and user testers of MOCHI. "
+     "Informed consent was obtained from both before they took part. The expert validators were briefed on the "
+     "research goals of MOCHI and the criteria they would review; the user testers read a consent statement in the "
+     "first section of the online form, which had to be accepted before the form continued."),
+    ("Participation is voluntary, and participants may stop",
+     "Participation is voluntary, and participants may stop or withdraw",
+     "Participation was voluntary, and participants could stop or withdraw"),
+    ("The prompts used to build and test MOCHI", "the user-testing form records an email address",
+     "the user-testing form recorded an email address"),
     # ---- user testing
     ("To assess the practical viability of MOCHI",
      "Second, users set up and use MOCHI themselves and rate it", "Second, users set up and used MOCHI themselves and rated it"),
@@ -78,7 +101,9 @@ EDITS = [  # (paragraph start, old, new)
      "LLM application before, so that the ratings can be read against",
      "LLM application. " + SAMPLE + "The form recorded each tester's role, programming experience and whether they "
      "had built an LLM application before, so that the ratings could be read against"),
-    ("The user testing uses an online form", "The user testing uses an online form", "The user testing used an online form"),
+    ("The user testing uses an online form", "The user testing uses an online form (Google Forms).",
+     "The user testing used an online form (Google Forms), reproduced in Appendix C after the expert validation "
+     "instrument."),
     ("The user testing used an online form",
      "Its first section is the consent statement, which must be accepted before the form continues.",
      "Its first section was the consent statement, which had to be accepted before the form continued."),
