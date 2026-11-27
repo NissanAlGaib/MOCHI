@@ -26,9 +26,15 @@ NEW = ("Fourth, the scope grew beyond typed text to attachments (images, audio, 
        "{c:Prompt injection attacks on vision}, in text rendered as pictures {c:FigStep} and in white or tiny text "
        "inside submitted papers {c:Hidden Prompts in Manuscripts}. LLM applications now routinely accept uploaded "
        "documents, screenshots and voice notes, so a filter that reads only the typed message could be bypassed by "
-       "moving the same instruction into an attachment. Converting each attachment to text closed that gap and served "
-       "the aim of the study at the same time: MOCHI inspects exactly the text the model receives, and a small "
-       "text-only model can serve an application that accepts images, audio and video.")
+       "moving the same instruction into an attachment. Each attachment is therefore converted to text, and the text "
+       "can be forwarded in place of the file, for three reasons. First, MOCHI has to read every attachment to "
+       "inspect it, so forwarding the text it read costs no further processing. Second, the model then receives "
+       "exactly the text MOCHI inspected; when the original file is forwarded, the model may read something the "
+       "inspection did not, such as an image built to show different text once it is resized. Third, it serves the "
+       "aim of a lightweight middleware: the small, locally hosted models the study targets accept only text, and "
+       "conversion lets them serve applications that receive images, audio, video and documents without being "
+       "replaced by a larger multimodal model. The pipeline is described under Attachment Conversion, and its "
+       "fidelity and speed are reported in Chapter IV.")
 
 D = Doc(sys.argv[1])
 P = [p for p in D.d.paragraphs if p.text.startswith("The study followed the approved proposal")]
