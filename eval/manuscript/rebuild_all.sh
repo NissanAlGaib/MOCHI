@@ -48,4 +48,5 @@ if curl -s -m 3 http://127.0.0.1:23119/connector/ping | grep -q "Zotero is runni
 else
   echo "Zotero is not running: citations not refreshed (run Zotero > Refresh in Word)"
 fi
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File eval/manuscript/update_fields.ps1 -Docx "$(cygpath -w "$PWD/$DOC")"   # captions, then lists, then contents
 echo "rebuilt $DOC"
