@@ -19,6 +19,7 @@ REFS = [  # (pattern with one (\d+) group, caption title it refers to)
     (r"Figure (\d+) compares the two setups", "Typical Integration and Integration with MOCHI"),
     (r"threat handling \(Figure (\d+)\)", "MOCHI System Architecture"),
     (r"Figure (\d+) shows the conversion pipeline", "Attachment Conversion Pipeline"),
+    (r"Figure (\d+) shows the words most strongly associated", "Word Cloud of the Training Split"),
     (r"Figure (\d+) summarizes the decision", "Trust-Based Decision Logic"),
     (r"Figure (\d+) shows the configuration", "Deployment Configuration"),
     (r"Figure (\d+) shows a record", "Attack Logging and Telemetry in JSON Format"),

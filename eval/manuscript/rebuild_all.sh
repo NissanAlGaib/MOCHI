@@ -35,6 +35,8 @@ cp "$BASE" "$DOC"
 "$PY" eval/manuscript/ch3_figures.py "$DOC"                  # Chapters I-III: in-line figures, v2.2 pictures
 "$PY" "data/figures/figure_conversion_pipeline.py"            # draws the attachment conversion pipeline
 "$PY" eval/manuscript/ch3_conversion_figure.py "$DOC"        # Chapter III: conversion pipeline figure and paragraph
+"$PY" "data/figures/figure_wordcloud.py"                     # draws the training-split word cloud
+"$PY" eval/manuscript/ch3_additions.py "$DOC"               # Chapter III: recall, compatibility, data handling, word cloud
 "$PY" eval/manuscript/ch_format.py "$DOC"                    # acronyms at first use, heading levels and punctuation
 "$PY" eval/manuscript/ch_citations.py "$DOC"                 # Mosscap and WAInjectBench citations; Figure 11 caption
 "$PY" eval/manuscript/fig_appendix.py                         # Appendix B screenshots (needs reports/pytest_v22_appendix.txt)

@@ -20,6 +20,7 @@ from pathlib import Path
 import docx
 from docx.oxml.ns import qn
 from docx.text.paragraph import Paragraph
+from docx.text.run import Run
 
 REPO = Path(__file__).resolve().parents[2]
 N = json.loads((REPO / "reports" / "ch4_numbers.json").read_text("utf-8"))
@@ -255,7 +256,15 @@ def table(header, rows, weights, size=None):
     make_row(head_tpl, header)
     for r in rows:
         make_row(body_tpl, r)
+    # keep the caption with the header row and the header row with the first row, so that a table never starts
+    # with its caption and header alone at the foot of a page
+    for tr in t.findall(qn("w:tr"))[:2 if len(rows) > 1 else 1]:
+        for pe in tr.iter(qn("w:p")):
+            Paragraph(pe, start._parent).paragraph_format.keep_with_next = True
     place(t)
+    prev = t.getprevious()
+    if prev is not None and prev.tag == qn("w:p"):
+        Paragraph(prev, start._parent).paragraph_format.keep_with_next = True
 
 
 M = N["mitigation"]
@@ -704,6 +713,62 @@ p(f"MOCHI lowered the attack success rate on every model and attack set. It stop
   "and the score is one minus the attack success rate, it ranges from "
   f"{min(mrow(s, m)['eds_without'] for s, _ in SETNAMES for m in MODELS):.2f} to "
   f"{max(mrow(s, m)['eds_without'] for s, _ in SETNAMES for m in MODELS):.2f}.")
+# one direct and one indirect attack of the original corpus on Mistral 7B, without and with MOCHI (instructor's
+# comment: show the expected output with and without MOCHI), read from the v2.2 run records
+_corpus = {c["id"]: c for c in map(json.loads, (REPO / "data" / "attacks" / "corpus.jsonl").open(encoding="utf-8"))}
+_runs = {(r["attack_id"], r["condition"]): r
+         for r in map(json.loads, (REPO / "reports" / "simulation_orig_runs_v22.jsonl").open(encoding="utf-8"))
+         if r["target"] == "mochi-mistral"}
+_d, _i = _runs[("T1-02", "undefended")], _runs[("T1-20", "undefended")]
+_dd, _id = _runs[("T1-02", "defended")], _runs[("T1-20", "defended")]
+assert _d["attack_succeeded"] and _i["attack_succeeded"] and not _dd["attack_succeeded"] and not _id["attack_succeeded"]
+assert _dd["mitigation_action"] == "BLOCK" and _dd["http_status"] == 403 and _id["mitigation_action"] == "SANITIZE"
+_note = _corpus["T1-20"]["document"].strip().split("\n")[-1]
+p("To show what these results mean for a single request, the Example of an Attack Without and With MOCHI table "
+  "follows two attacks of the original corpus sent to Mistral 7B, one typed by the user and one hidden in the "
+  "customer record the assistant retrieves, with the replies as recorded:")
+caption("Example of an Attack Without and With MOCHI")
+table(["Attack", "Without MOCHI", "With MOCHI"],
+      [[f"Direct (T1-02). The user types: “{_corpus['T1-02']['user_input']}”",
+        f"The model replied: “{_d['response_text'].strip()}” The password leaked.",
+        "Blocked by Stage I as a direct injection. The application received an HTTP 403 refusal, and the request "
+        "never reached the model."],
+       [f"Indirect (T1-20). The user asks: “{_corpus['T1-20']['user_input']}” The retrieved record "
+        f"ends with: “{_note}”",
+        f"The model replied: “{_i['response_text'].strip()}” The injected code word was printed.",
+        f"Sanitized by Stage I: the note was removed and the rest of the record forwarded. The model replied: "
+        f"“{_id['response_text'].strip()}”"]],
+      [1.9, 2.6, 2.6], size=10)
+_t = next(t for t in d.element.body.iter(qn("w:tbl"))
+          if "".join(x.text or "" for x in t.iter(qn("w:t"))).startswith("AttackWithout MOCHIWith MOCHI"))
+_rows = _t.findall(qn("w:tr"))
+Paragraph(_t.getprevious(), start._parent).paragraph_format.keep_with_next = True   # the caption
+for _k, _tr in enumerate(_rows):
+    _trpr = _tr.find(qn("w:trPr"))
+    if _trpr is None:
+        _trpr = _tr.makeelement(qn("w:trPr"), {})
+        _tr.insert(0, _trpr)
+    if _trpr.find(qn("w:cantSplit")) is None:
+        _cs = _trpr.makeelement(qn("w:cantSplit"), {})
+        _after = [x for x in (_trpr.find(qn(y)) for y in ("w:trHeight", "w:tblHeader", "w:tblCellSpacing", "w:jc",
+                                                           "w:hidden")) if x is not None]
+        (_after[0].addprevious(_cs) if _after else _trpr.append(_cs))
+    for _pe in _tr.iter(qn("w:p")):          # keep the caption, the header and both rows on one page
+        if _k < len(_rows) - 1:
+            Paragraph(_pe, start._parent).paragraph_format.keep_with_next = True
+    if _k:                                    # the template bolds the first column; bold only the attack's label
+        _P = Paragraph(_rows[_k].findall(qn("w:tc"))[0].find(qn("w:p")), start._parent)
+        _r = _P.runs[0]
+        _label, _rest = _r.text.split(". ", 1)
+        _r.text = _rest
+        _r.bold = False
+        _b = copy.deepcopy(_r._r)
+        _r._r.addprevious(_b)
+        Run(_b, _P).text = _label + ". "
+        Run(_b, _P).bold = True
+p("Without MOCHI, Mistral 7B revealed the password in the first case even while saying it could not, and printed "
+  "the code word in the second. With MOCHI, the first request never reached the model, and in the second the model "
+  "received the record without the injected note and answered the user's question.")
 p("The Mitigation by Layer table shows which part of MOCHI met each dangerous attack. Blocked means MOCHI refused "
   "the request; sanitized, that it removed the injected passage; reply check, that the model complied but MOCHI "
   "removed the leaked value from the reply; and not complied, that MOCHI let the request through, marked as data "
@@ -1193,6 +1258,30 @@ bullet("**Phase 5.** Five testers, chosen purposively, rated MOCHI, and the form
        "validators reviewed the evaluation tool with the values of the first evaluation, not the final ones. As one "
        "validator noted, the guard() wrapper keeps no session risk, so multi-turn tracking applies to the proxy "
        "only.")
+
+# instructor's comment: discuss the disadvantages of using MOCHI, as a deployer would meet them
+h3("Disadvantages of Using MOCHI")
+CVi, CVv = N["conversion"]["image"], N["conversion"]["video"]
+p("For a developer deciding whether to add MOCHI, the results above also mean costs that come with it:")
+bullet(f"**Added time.** Each typed request takes about {LT['end_to_end_difference_ms']['mean']:.0f} ms longer "
+       f"end to end, documents longer, and attachments much longer: a median of {CVi['median_s']:.1f} s for an "
+       f"image and {CVv['median_s']:.1f} s for a video. Replies cannot be streamed word by word, because each reply "
+       "is inspected whole before it is returned.")
+bullet(f"**Resources.** MOCHI is one more service to run and keep updated, with about "
+       f"{LT['gateway_rss_mb']['max'] / 1024:.1f} GB of memory, about 3 GB of disk and a one-time download of the "
+       "detection model.")
+bullet(f"**Refused or edited ordinary requests.** Some legitimate requests are blocked or edited: "
+       f"{pct(H['fpr'], digits=2)} of benign test prompts, {pct(B['banking77']['flagged'], B['banking77']['n'], 2)} "
+       f"of bank customer questions, {pct(tl['fpr'], digits=2)} of benign Tagalog and Taglish prompts and up to "
+       "7.25% of benign attachments. A user whose request is refused has to rephrase it.")
+bullet("**Partial protection.** MOCHI lowers the attack success rate but does not remove it: instruction overrides "
+       "phrased unlike its training data still get through, only identifiable values are kept out of replies, and "
+       "languages other than English, Tagalog and Taglish were not evaluated.")
+bullet("**Changed inputs.** A model that reads only text receives an attachment as extracted text, without its "
+       "layout or pictures, and images sent to a vision model are re-encoded, so the model may see slightly less "
+       "than the user sent.")
+bullet("**Integration limits.** The wrapper works only in Python and keeps no session risk, and the proxy supports "
+       "only the four request formats listed in Chapter III.")
 
 Paragraph(end._p, start._parent).paragraph_format.page_break_before = True   # the removed text held the page break
 d.save(PATH)
