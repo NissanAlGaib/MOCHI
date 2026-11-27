@@ -31,6 +31,7 @@ cp "$BASE" "$DOC"
 "$PY" eval/manuscript/ch3_gaps.py "$DOC"                     # Chapter III: setup, testing, training log, datasets
 "$PY" eval/manuscript/ch3_proposal_changes.py "$DOC"         # Chapter III: reason attachments were added
 "$PY" eval/manuscript/ch3_phase5.py "$DOC"                   # Chapter III: user testing done (past tense, sample)
+"$PY" eval/manuscript/ch3_taglish.py "$DOC"                  # Chapter III: Tagalog translation not adopted, and why
 "$PY" eval/manuscript/ch3_figures.py "$DOC"                  # Chapters I-III: in-line figures, v2.2 pictures
 "$PY" "data/figures/figure_conversion_pipeline.py"            # draws the attachment conversion pipeline
 "$PY" eval/manuscript/ch3_conversion_figure.py "$DOC"        # Chapter III: conversion pipeline figure and paragraph
