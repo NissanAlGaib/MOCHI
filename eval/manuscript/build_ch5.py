@@ -23,6 +23,7 @@ from docx.text.paragraph import Paragraph
 REPO = Path(__file__).resolve().parents[2]
 N = json.loads((REPO / "reports" / "ch4_numbers.json").read_text("utf-8"))
 TESTS = json.loads((REPO / "reports" / "ch4_tests.json").read_text("utf-8"))
+UT = json.loads((REPO / "reports" / "user_testing.json").read_text("utf-8"))   # Phase 5 user testing
 PATH = sys.argv[1]
 d = docx.Document(PATH)
 ps = d.paragraphs
@@ -192,6 +193,12 @@ bullet(f"**Utility and versions.** Answers through MOCHI kept {U['clean'] - U['l
        f"five runs, and no injected document was blocked. Across the four versions, the revisions closed secret "
        f"leaks in plain and disguised form without raising false positives on ordinary text, while instruction "
        f"overrides remained the main residual.")
+_means = [r["mean"] for r in UT["ratings"].values()]
+bullet(f"**Usability and deployment (Phase 5).** The five developers who set MOCHI up in front of their own "
+       f"chatbots rated it favorably on all seven ISO/IEC 25010 characteristics rated, with means from "
+       f"{min(_means):.2f} (compatibility) to {max(_means):.2f} (usability) on a 5-point scale and an overall rating "
+       f"of {UT['overall']['mean']:.2f}; four of the five would add it to a chatbot they build, and the fifth "
+       f"answered Maybe.")
 
 # ---------------------------------------------------------------------------------------- CONCLUSION
 h2("Conclusion")
@@ -200,7 +207,9 @@ p("First, a lightweight middleware can protect an LLM application against prompt
   "model or the application's logic. MOCHI is deployed with a single changed line, runs on an ordinary CPU and adds "
   "about a tenth of a second to a request, so the goal of a lightweight, deployable middleware is met. Its conversion "
   "of attachments also extends what such an application can accept: a model that reads only text can serve users who "
-  "send images, audio, video and documents, with the same protection applied to their content.")
+  "send images, audio, video and documents, with the same protection applied to their content. The developers "
+  "who tested it found it easy to set up and acceptable on every quality characteristic they rated, although five "
+  "testers cannot stand for developers in general.")
 p("Second, MOCHI's detection is accurate on the kinds of attacks it was trained on, exceeding its targets of a 95% "
   "F1-score and a 5% false positive rate on text, but it generalizes only partly to attacks phrased in new ways. "
   "Detection alone therefore cannot be relied on. Combining rules with a classifier adds recall on unfamiliar "
@@ -250,8 +259,9 @@ bullet("**Agents and screens.** Attacks that act through what an agent sees and 
        "that inspect rendered interfaces and agent actions, building on runtime analysis such as AgentArmor "
        "{c:AgentArmor}.")
 bullet("**Wider evaluation.** MOCHI should be evaluated with larger commercial models, other application domains, "
-       "stronger adaptive attackers and a larger group of users, since this study used locally hosted models of 7 to "
-       "8 billion parameters, one banking scenario and an attacker of the same size.")
+       "stronger adaptive attackers and a larger group of users asked for the reasons behind their ratings, since "
+       "this study used locally hosted models of 7 to 8 billion parameters, one banking scenario, an attacker of the "
+       "same size and five user testers.")
 
 d.save(PATH)
 print(f"removed {removed} template elements; saved {PATH}")

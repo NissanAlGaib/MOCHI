@@ -1,0 +1,85 @@
+"""Chapter III, Phase 5: the user testing was carried out (17 to 27 November 2026, five testers), so its sentences
+move to the past tense (Guide A) and the actual sample is stated. The expert validation has not been carried out,
+so its sentences are left as they are.
+
+    python eval/manuscript/ch3_phase5.py "data/MOCHI-MANUSCRIPT (1).docx"
+"""
+
+import json
+import sys
+from pathlib import Path
+
+import docx
+from docx.oxml.ns import qn
+
+REPO = Path(__file__).resolve().parents[2]
+UT = json.loads((REPO / "reports" / "user_testing.json").read_text("utf-8"))
+WORD = {3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven", 8: "Eight", 9: "Nine", 10: "Ten"}
+d0, d1 = UT["dates"]
+SAMPLE = (f"{WORD[UT['n']]} testers took part, from {int(d0[8:])} to {int(d1[8:])} November 2026. "
+          if d0[:7] == d1[:7] else f"{WORD[UT['n']]} testers took part, from {d0} to {d1}. ")
+
+EDITS = [  # (paragraph start, old, new)
+    ("To assess the practical viability of MOCHI",
+     "Second, users set up and use MOCHI themselves and rate it", "Second, users set up and used MOCHI themselves and rated it"),
+    ("The user testing also uses purposive sampling",
+     "The user testing also uses purposive sampling", "The user testing also used purposive sampling"),
+    ("The user testing also used purposive sampling",
+     "LLM application. The form records each tester's role, programming experience and whether they have built an "
+     "LLM application before, so that the ratings can be read against",
+     "LLM application. " + SAMPLE + "The form recorded each tester's role, programming experience and whether they "
+     "had built an LLM application before, so that the ratings could be read against"),
+    ("The user testing uses an online form", "The user testing uses an online form", "The user testing used an online form"),
+    ("The user testing used an online form",
+     "Its first section is the consent statement, which must be accepted before the form continues.",
+     "Its first section was the consent statement, which had to be accepted before the form continued."),
+    ("The user testing used an online form", "The second records the tester", "The second recorded the tester"),
+    ("The user testing used an online form", "whether they have built an LLM application before, which",
+     "whether they had built an LLM application before, which"),
+    ("The user testing used an online form", "The third has one statement", "The third had one statement"),
+    ("Maintainability, the eighth", "and is not rated. The section ends with", "and was not rated. The section ended with"),
+    ("In the user testing, each tester", "each tester sets up MOCHI", "each tester set up MOCHI"),
+    ("In the user testing, each tester", "and then uses the chatbot, observing how MOCHI handles their requests.",
+     "and then used the chatbot, observing how MOCHI handled their requests."),
+    ("The user testing follows the same three steps", "The user testing follows", "The user testing followed"),
+    ("The user testing followed", "the tester sets up and uses MOCHI", "the tester set up and used MOCHI"),
+    ("The user testing followed", "No answers are recorded unless the tester gives consent",
+     "No answers were recorded unless the tester gave consent"),
+    ("The user-testing ratings are summarized", "The user-testing ratings are summarized",
+     "The user-testing ratings were summarized"),
+    ("The user-testing ratings were summarized", "The background questions are summarized",
+     "The background questions were summarized"),
+    ("The mean user-testing rating", "is interpreted on the following scale", "was interpreted on the following scale"),
+    ("The mean user-testing rating", "is taken as rated favorably", "was taken as rated favorably"),
+]
+
+d = docx.Document(sys.argv[1])
+
+
+def replace(p, old, new):
+    """Replace `old` in paragraph p, also when it spans several runs: the new text goes into the run where `old`
+    starts and the rest of `old` is cut from the runs after it, so the formatting of each run is kept."""
+    ts = list(p._p.iter(qn("w:t")))
+    full = "".join(t.text or "" for t in ts)
+    start = full.index(old)
+    end = start + len(old)
+    pos = 0
+    first = True
+    for t in ts:
+        s_, e_ = pos, pos + len(t.text or "")
+        pos = e_
+        if e_ <= start or s_ >= end:
+            continue
+        a_, b_ = max(start, s_) - s_, min(end, e_) - s_
+        t.text = t.text[:a_] + (new if first else "") + t.text[b_:]
+        t.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+        first = False
+
+
+for start, old, new in EDITS:
+    ps = [p for p in d.paragraphs if p.text.startswith(start)]
+    assert len(ps) == 1, (start, len(ps))
+    assert ps[0].text.count(old) == 1, (start, old)
+    replace(ps[0], old, new)
+d.save(sys.argv[1])
+print(f"Phase 5 user testing in the past tense ({len(EDITS)} edits); saved")

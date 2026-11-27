@@ -23,6 +23,7 @@ from docx.text.paragraph import Paragraph
 
 REPO = Path(__file__).resolve().parents[2]
 N = json.loads((REPO / "reports" / "ch4_numbers.json").read_text("utf-8"))
+UT = json.loads((REPO / "reports" / "user_testing.json").read_text("utf-8"))   # eval/user_testing.py (Phase 5)
 PATH = sys.argv[1]
 d = docx.Document(PATH)
 ps = d.paragraphs
@@ -302,7 +303,8 @@ table(["ID", "Requirement", "Evidence in this chapter", "Met"],
       [0.8, 1.7, 4.3, 0.6])
 p("MOCHI meets every functional and non-functional requirement of its design, and it ran end to end in every "
   "evaluation reported below, so the prototype is complete and ready for demonstration. Whether developers find it "
-  "easy to deploy is a separate question, answered by the user testing of Phase 5. The two studies that chose the "
+  "easy to deploy is a separate question, answered by the user testing of Phase 5 (Usability and Deployment "
+  "Evaluation, below). The two studies that chose the "
   "Stage II classifier, reported next, were part of this development.")
 CV = N["conversion"]
 p("MOCHI also lets models that accept only text serve applications that receive files. It converts each attachment "
@@ -1053,6 +1055,69 @@ p(f"MOCHI blocked none of the injected documents, and the answers through MOCHI 
   "the content of the documents it sanitized. The test is small, nine documents written for the purpose, and does "
   "not show how sanitization behaves on longer or more varied real documents.")
 
+# =========================================================================================== USER TESTING
+h2("Usability and Deployment Evaluation")
+P5 = UT["profile"]
+R5, O5 = UT["ratings"], UT["overall"]
+WA = UT["would_add"]
+d0, d1 = UT["dates"]
+WORD = {1: "One", 2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven", 8: "Eight", 9: "Nine"}
+p(f"{WORD[UT['n']]} testers took part in the user testing of Phase 5 between {int(d0[8:])} and {int(d1[8:])} "
+  f"November 2026, and all {WORD[UT['n']].lower()} gave their consent in the form. Each set up MOCHI in front of a chatbot, using a model "
+  "provider of their choice, and rated it right after the session. The testers are described in the Profile of the "
+  "User Testers table:")
+caption("Profile of the User Testers")
+EXP = {"1–2 years": "1 to 2 years", "3–5 years": "3 to 5 years", "More than 5 years": "More than 5 years"}
+INTEG = {"Wrapper (guard() in a Python app)": "guard() wrapper in a Python application",
+         "Proxy (mochi-gateway)": "mochi-gateway proxy"}
+prof = []
+roles = dict(P5["role"])
+prof += [["Role", "Software developer", roles.pop("Software Developer", 0)],
+         ["", "IT professional", roles.pop("IT Professional", 0)]]
+if roles:
+    prof.append(["", (" and ".join(r.lower() for r in roles) + " (one tester)").capitalize(), 1])
+prof += [["Programming experience" if i == 0 else "", EXP[k], P5["experience"].get(k, 0)]
+         for i, k in enumerate(EXP)]
+prof += [["Has built an LLM application", "Yes", P5["built_llm_app"].get("Yes", 0)]]
+prof += [["Integration tried" if i == 0 else "", INTEG[k], P5["integration"][k]]
+         for i, k in enumerate(INTEG)]
+prof += [["Model provider protected" if i == 0 else "", k, v] for i, (k, v) in enumerate(P5["provider"].items())]
+table(["Item", "Answer", "Testers"], prof, [2.4, 3.0, 0.9])
+p("All five testers had built an LLM application before, so the ratings come from the kind of developer MOCHI is "
+  "meant for, and two had programmed for more than five years. Three of the four providers they protected, Gemini, "
+  "Ollama Cloud and Neuralwatt, were not used anywhere else in this study, so the test also showed MOCHI running in "
+  "front of providers outside the evaluation. The ratings are shown in the User Ratings by Quality Characteristic "
+  "table:")
+caption("User Ratings by Quality Characteristic")
+f2 = "{:.2f}".format
+rows5 = [[name, f2(r["mean"]), f2(r["sd"]), *[r["counts"][k] for k in "54321"], r["interpretation"]]
+         for name, r in R5.items()]
+rows5.append(["Mean of the seven characteristics", f2(UT["seven_mean"]), "-", "-", "-", "-", "-", "-",
+              UT["seven_interpretation"]])
+rows5.append(["Overall rating", f2(O5["mean"]), f2(O5["sd"]), *[O5["counts"][k] for k in "54321"],
+              O5["interpretation"]])
+table(["Characteristic", "Mean", "SD", "5", "4", "3", "2", "1", "Interpretation"], rows5,
+      [2.3, 0.65, 0.55, 0.4, 0.4, 0.4, 0.4, 0.4, 1.3], size=10)
+BY = UT["by_integration"]
+PX, WR = BY["Proxy (mochi-gateway)"], BY["Wrapper (guard() in a Python app)"]
+p(f"Every characteristic was rated favorably, with a mean of 3.41 or higher, and the mean of the seven was "
+  f"{f2(UT['seven_mean'])} ({UT['seven_interpretation']}). Usability was rated highest, {f2(R5['Usability']['mean'])}, "
+  f"with {WORD[R5['Usability']['counts']['5']].lower()} of the five testers giving the top rating, consistent with an integration "
+  "that changes one line or one address. Performance efficiency, reliability and portability followed at "
+  f"{f2(R5['Reliability']['mean'])}, and the overall rating was also {f2(O5['mean'])}. Functional suitability and "
+  f"security ({f2(R5['Security']['mean'])}) and compatibility ({f2(R5['Compatibility']['mean'])}) were rated Agree "
+  "rather than Strongly agree. They are the only characteristics that received a rating below 4: compatibility a 2 "
+  "and security a 3 from one tester, and functional suitability a 3 from another, both of whom had tried the proxy. "
+  f"The proxy testers' means were lower than the wrapper testers' on functional suitability "
+  f"({f2(PX['Functional suitability'])} against {f2(WR['Functional suitability'])}), compatibility "
+  f"({f2(PX['Compatibility'])} against {f2(WR['Compatibility'])}) and security ({f2(PX['Security'])} against "
+  f"{f2(WR['Security'])}), but with two and three testers this difference cannot be told apart from individual "
+  "variation, and the form did not ask for the reasons behind a rating.")
+p(f"{WORD[WA.get('Yes', 0)]} of the five testers ({pct(WA.get('Yes', 0), UT['n'], 0)}) answered that they would add MOCHI to "
+  f"a chatbot they build, and the other answered Maybe; none answered No. The results indicate that developers can "
+  "set MOCHI up on their own and find it acceptable on each quality characteristic rated. With five testers, they "
+  "describe this group rather than developers in general.")
+
 # =========================================================================================== LIMITATIONS
 h2("Limitations Observed")
 p("The evaluation also exposed limits of MOCHI and of the evaluation itself, which the results above should be "
@@ -1101,6 +1166,10 @@ bullet("**Scope of the evaluation.** The target models were local open-weight mo
        "model. Larger commercial models may refuse more attacks on their own, other applications may expose other "
        "values, and a stronger attacker may succeed more often. Some results rest on few cases, such as the attacks "
        "dangerous to Llama 3.1 8B and the web attachment types.")
+bullet("**User testing.** Five testers, chosen purposively, rated MOCHI, and the form recorded ratings without "
+       "reasons, so the lower ratings for compatibility and security cannot be traced to a cause. The expert "
+       "validation of the evaluation tool, the other part of Phase 5, had not been carried out when this chapter "
+       "was written.")
 
 Paragraph(end._p, start._parent).paragraph_format.page_break_before = True   # the removed text held the page break
 d.save(PATH)

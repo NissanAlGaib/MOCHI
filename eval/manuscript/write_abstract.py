@@ -24,7 +24,9 @@ ABSTRACT = (
     "86.5% on attacks written elsewhere. With MOCHI, the attack success rate fell from 54.0% to 11.0% and from 47.7% "
     "to 8.7% on two generated attack corpora, and from between 39.7% and 43.0% to zero on attacks from the Gandalf "
     "and Mosscap games; the reduction was significant for every attack set and model (p < 0.001). The attacks that still "
-    "succeeded were instruction overrides. MOCHI added about 0.12 seconds per request on a CPU. The results show "
+    "succeeded were instruction overrides. MOCHI added about 0.12 seconds per request on a CPU. Five developers who "
+    "set it up rated it favorably on seven ISO/IEC 25010 quality characteristics (means 3.80 to 4.80 of 5), and four "
+    "would add it to a chatbot they build. The results show "
     "that a lightweight middleware can substantially reduce prompt injection without modifying the model, as one "
     "layer of a defense rather than a guarantee."
 )
