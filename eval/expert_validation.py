@@ -27,7 +27,7 @@ VALIDATORS = [  # ratings in the order of CRITERIA (4 = Highly Appropriate ... 1
      "recommendation": "Accept as is",
      "comment": "Solid evaluation framework. For future work, consider adding a dedicated multi-turn evaluation "
                 "breakdown and extending session tracking to the python guard wrapper."},
-    {"expertise": None, "date": None, "ratings": [4, 4, 4, 4], "recommendation": "Accept as is", "comment": None},
+    {"expertise": "Instructor", "date": None, "ratings": [4, 4, 4, 4], "recommendation": "Accept as is", "comment": None},
 ]
 LABEL = {4: "Highly Appropriate", 3: "Appropriate", 2: "Needs Revision", 1: "Not Appropriate"}
 

@@ -1062,8 +1062,8 @@ p("Phase 5 asked people rather than measuring MOCHI: expert validators judged th
   "set MOCHI up themselves and rated it.")
 h3("Expert Validation of the Evaluation Tool")
 _acc = EV["recommendations"].get("Accept as is", 0)
-p(f"Three expert validators, whose fields included software development and software engineering, reviewed the "
-  f"evaluation tool in November 2026 and completed the rubric of Appendix C, Part F. Their ratings are shown in the "
+p(f"Three expert validators, two from software development and software engineering and one instructor, "
+  f"reviewed the evaluation tool in November 2026 and completed the rubric of Appendix C, Part F. Their ratings are shown in the "
   f"Expert Validation of the Evaluation Tool table:")
 caption("Expert Validation of the Evaluation Tool")
 table(["Criterion", "Mean", "4", "3", "2", "1", "Interpretation"],

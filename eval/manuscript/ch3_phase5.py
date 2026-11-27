@@ -41,8 +41,8 @@ EDITS = [  # (paragraph start, old, new)
     ("Sample Size:", "A curated panel of 3 to 5 expert validators will be recruited to ensure rigorous and reliable "
      "feedback on the evaluation criteria.",
      "A panel of 3 to 5 expert validators was planned to ensure rigorous and reliable feedback on the evaluation "
-     "criteria; three took part in November 2026, with backgrounds that included software development and software "
-     "engineering."),
+     "criteria; three took part in November 2026: two from software development and software engineering, and one "
+     "instructor."),
     ("Validators will utilize a 4-point Likert scale", "Validators will utilize", "Validators used"),
     ("To ensure standardized evaluation, each participant",
      "each participant will be provided with", "each participant was provided with"),
