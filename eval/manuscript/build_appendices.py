@@ -867,6 +867,18 @@ def atable(header, rows, weights):
     t_ = w.table(TBL_C, header, rows, weights, size=9)
     for h in list(t_.iter(qn("w:trHeight"))):
         h.getparent().remove(h)
+    # the caption stays with the header row and the header row with the first row (Table A.3's caption was left
+    # alone at the foot of a page); ch3_additions.py does this for the other tables, before these exist
+    cap_ = t_.getprevious()
+    for tr in t_.findall(qn("w:tr"))[:2]:
+        trpr = tr.find(qn("w:trPr"))
+        if trpr is None:
+            trpr = tr.makeelement(qn("w:trPr"), {})
+            tr.insert(0, trpr)
+        if trpr.find(qn("w:cantSplit")) is None:
+            trpr.insert(0, trpr.makeelement(qn("w:cantSplit"), {}))
+        for pe in list(tr.iter(qn("w:p"))) + ([cap_] if cap_ is not None and cap_.tag == qn("w:p") else []):
+            Paragraph(pe, None).paragraph_format.keep_with_next = True
     w.para(BODY, "")
 
 
