@@ -14,6 +14,7 @@ connections (mochi/gateway/adapters, the Stage II download in mochi/detect/stage
 (mochi/gateway/app.py), requirements (pyproject.toml, Appendix C).
 """
 
+import copy
 import sys
 from pathlib import Path
 
@@ -121,6 +122,56 @@ w.para(kept, (
     "dataset."))
 w.figure(FIGPAR, REPO / "data" / "figures" / "Figure - Word Cloud of the Training Split.png", 6.2)
 w.caption(CAP, "Word Cloud of the Training Split")
+
+# 6. front matter: the adviser's middle initial is C (the researchers, 27 Nov 2026), and the approval sheet gives the
+#    full title, with "MOCHI:", as on the title page
+for p in D.d.paragraphs:
+    if "JAYDEE M. BALLAHO" in p.text:
+        replace(p, "JAYDEE M. BALLAHO", "JAYDEE C. BALLAHO")
+replace(one("The Thesis attached hereto"), "“A LIGHTWEIGHT DEPLOYABLE", "“MOCHI: A LIGHTWEIGHT DEPLOYABLE")
+
+# 7. Scope and Limitations: the time frame of the study (dates from the repository and Phase 5)
+tf = one("To test the effectiveness of MOCHI, the study used")
+assert tf.text.rstrip().endswith("implementing MOCHI."), tf.text[-60:]
+replace(tf, "implementing MOCHI.", "implementing MOCHI. The study was carried out from August to November 2026: "
+        "MOCHI was built and evaluated in these months, and the expert validation and user testing took place in "
+        "November 2026.")
+
+# 8. Software development methodology, before Software Tools and Implementation Details (adviser's checklist item:
+#    the development methodology and the testing procedures). The increments and their order are those of the
+#    repository's history: proxy and telemetry, normalization and source tagging, evaluation harness (Aug 2026);
+#    Stage II, enforcement, session risk, reply check (Aug 2026); attachments and the guard() wrapper after the
+#    reviews (Oct 2026); then the three revisions.
+tools = [p for p in D.d.paragraphs if p.text.strip() == "Software Tools and Implementation Details"
+         and p.style.name.startswith("Heading")]
+assert len(tools) == 1, len(tools)
+tools = tools[0]
+tbody = Paragraph(tools._p.getnext(), tools._parent)
+assert tbody.text.startswith("MOCHI is implemented in Python"), tbody.text[:40]
+w = Writer(D, before=tools._p)
+_h = w.para(tools, "Software Development Methodology")
+_rpr = tools.runs[0]._r.find(qn("w:rPr")) if tools.runs else None   # same look as the neighbouring heading
+for _r in _h.runs:
+    if _rpr is not None:
+        _old = _r._r.find(qn("w:rPr"))
+        if _old is not None:
+            _r._r.remove(_old)
+        _r._r.insert(0, copy.deepcopy(_rpr))
+w.para(tbody, (
+    "MOCHI was developed iteratively and incrementally. Each increment added one part of the system together with "
+    "its automated tests, and was working before the next began. In August 2026 the proxy and its telemetry were "
+    "built first, then the normalization layer and source tagging, and the evaluation harness; Stage II detection, "
+    "the enforcement actions (allow, sanitize, block), session risk and the reply check followed in the same month. "
+    "After the first evaluation and the adviser's and instructor's reviews, attachment conversion for images, audio "
+    "and video and the guard() wrapper were added in October 2026. MOCHI was then revised three times (v2, v2.1 "
+    "and v2.2), each revision evaluated on test sets sealed before it was written, as described under Revisions of "
+    "MOCHI."))
+w.para(tbody, (
+    "Testing ran at four levels. Unit and integration tests checked each module and its connections (the Automated "
+    "Tests table); system tests ran whole requests through the guard() wrapper and the proxy and compared the "
+    "outcome with the expected one (the Executed Test Cases table); the evaluation of Phases 2 to 4 measured "
+    "detection, mitigation and overhead; and in Phase 5, five developers set MOCHI up themselves as a user "
+    "acceptance test."))
 
 # every captioned table: the caption stays with the header row and the header row with the first row, so that no
 # table starts with its caption and header alone at the foot of a page (Table 11 did)
