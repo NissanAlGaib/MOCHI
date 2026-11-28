@@ -42,6 +42,7 @@ cp "$BASE" "$DOC"
 "$PY" eval/manuscript/ch_citations.py "$DOC"                 # Mosscap and WAInjectBench citations; Figure 11 caption
 "$PY" eval/manuscript/ch2_drop_blog.py "$DOC"                # Chapter II: the Google Security Blog post no longer cited
 "$PY" eval/manuscript/fig_appendix.py                         # Appendix B screenshots (needs reports/pytest_v22_appendix.txt)
+"$PY" "data/figures/figure_repo_qr.py"                       # QR code of the repository (Appendix E), decoded back
 "$PY" eval/manuscript/build_appendices.py "$DOC"             # Appendices B, E, G and J
 "$PY" eval/manuscript/fix_figure_refs.py "$DOC"              # in-text figure numbers from the caption order
 "$PY" eval/manuscript/highlight_changes.py "$HL_BASE" "$DOC" # everything since 24 Nov in bright green

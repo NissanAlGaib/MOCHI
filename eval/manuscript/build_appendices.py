@@ -11,7 +11,8 @@ C  Evaluation Tool: the expert validation instrument, in the layout the research
    configuration from the code and Chapter III's settings table, the results from Chapter IV's tables
    (reports/ch4_numbers.json). The title block and the rubric are kept as they are. After it, on a new page, the
    user testing form (the Google Form "MOCHI User Testing Evaluation") in print form, with the live form's wording.
-E  Relevant Source Code: the repository address and eight excerpts, shortened for print (see the note in the text).
+E  Relevant Source Code: the repository address as a link and a QR code (data/figures/appendix_e_repo_qr.png, drawn by
+   figure_repo_qr.py), and eight excerpts, shortened for print (see the note in the text).
 G  Declaration of Use of Gen-AI: a draft for the researchers to check, complete and sign.
 J  User's Manual: installation, the two ways to attach MOCHI, settings, results and troubleshooting.
 Appendices F, H, I and K are left as they are (the researchers' documents).
@@ -716,10 +717,51 @@ def guarded(*args, **kwargs):
     return response
 '''),
 ]
+REPO_URL = "https://github.com/NissanAlGaib/MOCHI"
+
+
+def tail_run(P, text):
+    """A run after the last one of P, with the same character formatting."""
+    last = P._p.findall(qn("w:r"))[-1]
+    r = copy.deepcopy(last)
+    for x in list(r):
+        if x.tag != qn("w:rPr"):
+            r.remove(x)
+    t = r.makeelement(qn("w:t"), {XML_SPACE: "preserve"})
+    t.text = text
+    r.append(t)
+    return r
+
+
+def link(P, url):
+    """Append `url` to P as a clickable link: Word's Hyperlink style, or blue underlined text where it has none."""
+    from docx.opc.constants import RELATIONSHIP_TYPE as RT
+    rid = P.part.relate_to(url, RT.HYPERLINK, is_external=True)
+    h = P._p.makeelement(qn("w:hyperlink"), {qn("r:id"): rid, qn("w:history"): "1"})
+    r = tail_run(P, url)
+    rpr = r.find(qn("w:rPr"))
+    if rpr is None:
+        rpr = r.makeelement(qn("w:rPr"), {})
+        r.insert(0, rpr)
+    if any(s.name == "Hyperlink" for s in D.d.styles):
+        rpr.insert(0, rpr.makeelement(qn("w:rStyle"), {qn("w:val"): D.d.styles["Hyperlink"].style_id}))
+    else:
+        rpr.append(rpr.makeelement(qn("w:color"), {qn("w:val"): "0563C1"}))
+        rpr.append(rpr.makeelement(qn("w:u"), {qn("w:val"): "single"}))
+    h.append(r)
+    P._p.append(h)
+
+
 he = appendix("E")
 w = W(D, after=he)
-w.para(BODY, "The complete source code of MOCHI, its tests and the evaluation scripts are in the repository at "
-             "https://github.com/NissanAlGaib/MOCHI (package mochi-guard, version 0.1.0). The excerpts below are "
+P = w.para(BODY, "The complete source code of MOCHI, its tests and the evaluation scripts are in the public "
+                 "repository at ")
+link(P, REPO_URL)
+P._p.append(tail_run(P, ". The repository can also be opened by scanning the QR code in Figure E.1. The code is "
+                        "packaged as mochi-guard, version 0.1.0."))
+w.figure(FIGPAR, FIG / "appendix_e_repo_qr.png", 1.6)
+w.plain_caption("Figure E.1. QR Code of the MOCHI Source Code Repository")
+w.para(BODY, "The excerpts below are "
              "the functions that carry MOCHI's main decisions. They are shortened for print: the comments are "
              "summarized, type annotations, error checks and logging are left out, and \"...\" marks omitted "
              "arguments or lines. The file named with each excerpt holds the full function.")
