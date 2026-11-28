@@ -25,6 +25,7 @@ cp "$BASE" "$DOC"
 "$PY" eval/manuscript/ch1_significance_conversion.py "$DOC"  # Chapter I: conversion for text-only models
 "$PY" eval/manuscript/build_ch5.py "$DOC"                    # Chapter V
 "$PY" eval/manuscript/write_abstract.py "$DOC"               # Abstract and keywords
+"$PY" eval/manuscript/write_acknowledgment.py "$DOC"         # Acknowledgment, from acknowledgment.txt (edit that file)
 "$PY" eval/manuscript/sample_cases.py                        # executed test cases -> reports/sample_cases.json
 "$PY" eval/manuscript/fig_training.py                        # Stage II training curve
 "$PY" eval/manuscript/fig_session.py                         # proxy session figure
