@@ -1,45 +1,35 @@
 # Acknowledgment page of the manuscript: written in by write_acknowledgment.py on every rebuild.
+# Edit THIS file, not the Word file: the rebuild starts from the template, so text typed into Word is lost.
 #
-# How to fill it in:
-#   - Replace every [bracketed part] with your own words, or delete it. The rebuild prints how many are left.
 #   - Paragraphs are separated by a blank line; a paragraph may run over several lines.
 #   - Lines that start with # are notes like this one and are not printed.
-#   - The last paragraph ("The Researchers") is set flush right as the signature.
-#   - Delete any paragraph you do not need.
+#   - The last block is the signature: each of its lines is printed on its own line, bold and flush right.
+#   - Bracketed parts [like this] are counted by the rebuild as still to be filled in.
 #   - Do NOT name the expert validators or the user testers: the study promised them confidentiality
 #     (Chapter III, Ethical Considerations), so they are thanked as a group.
-#   - Names and degrees below are copied from the approval sheet; check their spelling and the degree abbreviations.
+#
+# Text as the researchers wrote it in Word on 28 November 2026.
 
 The researchers wish to express their sincere gratitude to the people and institutions who made this study possible.
 
-To their adviser, Jaydee C. Ballaho, MIT, Head of the Department of Computer Science, for the guidance given
-throughout the study, [name what the adviser helped with most, for example: the weekly consultations, the
-reviews of each chapter, and the advice that shaped how MOCHI was evaluated].
+To their adviser and thesis course instructor, Jaydee C. Ballaho, MIT, for the guidance given throughout the study,
+and the continuous feedback from the consultations that helped guide and steer the thesis project in the right
+direction.
 
 To the panel of examiners, Lucy F. Felix Sadiwa, MSCS, the chairperson, and Odon A. Maravillas Jr., MSCS, and
-Salimar B. Tahil, MEngEd, for their comments during the proposal defense, [name one or two changes their comments
-led to, for example: the comparison with related defenses and the user testing of MOCHI].
-
-To [name of the thesis course instructor], for [what the instructor helped with, for example: the consultations on
-the manuscript and on MOCHI's compatibility and data handling].
+Salimar B. Tahil, MEngEd, for their comments during the proposal defense.
 
 To Mark L. Flores, PhD, Dean of the College of Computing Studies, and to the faculty and staff of the College, for
-[their support, for example: the use of the College's facilities].
-
-To the Research Ethics Committee of [name of the institution], for reviewing and approving the expert validation
-and the user testing.
+the knowledge and support they extended to the researchers throughout their studies.
 
 To the three experts who validated the evaluation instrument and the five developers who set up and tested MOCHI,
-for their time and candid feedback. Their names are withheld to keep their answers confidential.
+for their time and candid feedback.
 
 To the authors of the public datasets and benchmarks used in this study, whose openly shared work made the training
 and evaluation of MOCHI possible.
 
-To their families, [names or relations, for example: their parents and siblings], for [their patience,
-encouragement and support] throughout the study.
+To their families, their parents and siblings, for their patience, encouragement and support throughout the study.
 
-To [classmates, friends or others you want to thank by name], for [what each of them did].
-
-[Optional: Above all, to God Almighty, for the strength and wisdom to complete this study.]
-
-The Researchers
+HANS ADRIAN A. LAO
+JELAINE MAY C. MACIAS
+ROSEPEL M. MAGLANGIT

@@ -15,7 +15,15 @@ HL_BASE="$DATA/MOCHI-MANUSCRIPT (1) BACKUP 2026-11-24 before reverting objective
 PY=".venv/Scripts/python.exe"
 export PYTHONIOENCODING=utf-8
 
+STAMP="$DATA/.last_rebuild"                                   # touched when a rebuild finishes
 if ls "$DATA" | grep -q '^~\$'; then echo "Word has the manuscript open; close it first." >&2; exit 1; fi
+# Edits typed into the Word file are not in any script, so a rebuild would drop them (it starts from the template).
+if [ -f "$STAMP" ] && [ "$DOC" -nt "$STAMP" ] && [ "${FORCE:-0}" != 1 ]; then
+  echo "The manuscript was edited in Word after the last rebuild ($(date -r "$DOC" '+%F %H:%M')). Those edits would" >&2
+  echo "be lost: move them into the scripts first (Acknowledgment: eval/manuscript/acknowledgment.txt; pictures of" >&2
+  echo "the researchers' documents: data/appendix_docs/ and researchers_docs.py), then rerun with FORCE=1." >&2
+  exit 1
+fi
 cp -p "$DOC" "$DATA/MOCHI-MANUSCRIPT (1) BACKUP $(date +%F-%H%M) before rebuild.docx"
 cp "$BASE" "$DOC"
 "$PY" eval/manuscript/tense_pass.py "$DOC"                    # Chapters I-III: past tense (Guide A)
@@ -44,6 +52,7 @@ cp "$BASE" "$DOC"
 "$PY" eval/manuscript/fig_appendix.py                         # Appendix B screenshots (needs reports/pytest_v22_appendix.txt)
 "$PY" "data/figures/figure_repo_qr.py"                       # QR code of the repository (Appendix E), decoded back
 "$PY" eval/manuscript/build_appendices.py "$DOC"             # Appendices B, E, G and J
+"$PY" eval/manuscript/researchers_docs.py "$DOC"             # Appendix F: the ethical clearance (data/appendix_docs/)
 "$PY" eval/manuscript/fix_figure_refs.py "$DOC"              # in-text figure numbers from the caption order
 "$PY" eval/manuscript/highlight_changes.py "$HL_BASE" "$DOC" # everything since 24 Nov in bright green
 if curl -s -m 3 http://127.0.0.1:23119/connector/ping | grep -q "Zotero is running"; then
@@ -52,4 +61,5 @@ else
   echo "Zotero is not running: citations not refreshed (run Zotero > Refresh in Word)"
 fi
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File eval/manuscript/update_fields.ps1 -Docx "$(cygpath -w "$PWD/$DOC")"   # captions, then lists, then contents
+touch "$STAMP"
 echo "rebuilt $DOC"
