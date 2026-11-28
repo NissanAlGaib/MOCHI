@@ -16,9 +16,9 @@ To their adviser, Jaydee C. Ballaho, MIT, Head of the Department of Computer Sci
 throughout the study, [name what the adviser helped with most, for example: the weekly consultations, the
 reviews of each chapter, and the advice that shaped how MOCHI was evaluated].
 
-To the Oral Examination Committee, Lucy F. Felix Sadiwa, MSCS, Chairperson, and Odon A. Maravillas Jr., MSCS, and
-Salimar B. Tahil, MEngEd, Members, for their comments during the proposal defense, [name one or two changes their
-comments led to, for example: the comparison with related defenses and the user testing of MOCHI].
+To the panel of examiners, Lucy F. Felix Sadiwa, MSCS, the chairperson, and Odon A. Maravillas Jr., MSCS, and
+Salimar B. Tahil, MEngEd, for their comments during the proposal defense, [name one or two changes their comments
+led to, for example: the comparison with related defenses and the user testing of MOCHI].
 
 To [name of the thesis course instructor], for [what the instructor helped with, for example: the consultations on
 the manuscript and on MOCHI's compatibility and data handling].

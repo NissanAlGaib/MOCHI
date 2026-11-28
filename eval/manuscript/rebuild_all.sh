@@ -40,6 +40,7 @@ cp "$BASE" "$DOC"
 "$PY" eval/manuscript/ch3_additions.py "$DOC"               # Chapter III: recall, compatibility, data handling, word cloud
 "$PY" eval/manuscript/ch_format.py "$DOC"                    # acronyms at first use, heading levels and punctuation
 "$PY" eval/manuscript/ch_citations.py "$DOC"                 # Mosscap and WAInjectBench citations; Figure 11 caption
+"$PY" eval/manuscript/ch2_drop_blog.py "$DOC"                # Chapter II: the Google Security Blog post no longer cited
 "$PY" eval/manuscript/fig_appendix.py                         # Appendix B screenshots (needs reports/pytest_v22_appendix.txt)
 "$PY" eval/manuscript/build_appendices.py "$DOC"             # Appendices B, E, G and J
 "$PY" eval/manuscript/fix_figure_refs.py "$DOC"              # in-text figure numbers from the caption order
